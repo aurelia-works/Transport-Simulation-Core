@@ -68,7 +68,8 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 	}
 
 	private void readMessagePackFromFile(Function<MessagePackReader, T> getData) {
-		final Object2ObjectArrayMap<String, Future<T>> futureDataMap = new Object2ObjectArrayMap<>();
+		// File names are unique, so a list keeps the order without an array map's linear lookup on every put
+		final ObjectArrayList<ObjectObjectImmutablePair<String, Future<T>>> futureDataList = new ObjectArrayList<>();
 		final ExecutorService executorService = Executors.newCachedThreadPool();
 
 		try (final Stream<Path> pathStream = Files.list(path)) {
@@ -77,7 +78,7 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 					folderStream.forEach(idFile -> {
 						final String fileName = combineAsPath(idFolder, idFile);
 						if (threadedFileLoading) {
-							futureDataMap.put(fileName, executorService.submit(() -> readFile(getData, idFile)));
+							futureDataList.add(new ObjectObjectImmutablePair<>(fileName, executorService.submit(() -> readFile(getData, idFile))));
 						} else {
 							processFile(fileName, readFile(getData, idFile));
 						}
@@ -98,9 +99,9 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 			Main.LOGGER.error("", e);
 		}
 
-		futureDataMap.forEach((fileName, futureData) -> {
+		futureDataList.forEach(fileNameAndFutureData -> {
 			try {
-				processFile(fileName, futureData.get());
+				processFile(fileNameAndFutureData.left(), fileNameAndFutureData.right().get());
 			} catch (Exception e) {
 				Main.LOGGER.error("", e);
 			}
