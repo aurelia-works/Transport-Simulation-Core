@@ -2,6 +2,7 @@ package org.mtr.core.operation;
 
 import it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import org.mtr.core.data.*;
 import org.mtr.core.generated.operation.DataRequestSchema;
 import org.mtr.core.serializer.ReaderBase;
@@ -75,9 +76,11 @@ public final class DataRequest extends DataRequestSchema {
 			}
 		});
 
+		// A client can hold thousands of rails, so look their ids up in a hash set instead of the list
+		final ObjectOpenHashSet<String> existingRailIdSet = new ObjectOpenHashSet<>(existingRailIds);
 		simulator.railIdMap.forEach((railId, rail) -> {
 			if (rail.closeTo(clientPosition, requestRadius)) {
-				if (existingRailIds.contains(railId)) {
+				if (existingRailIdSet.contains(railId)) {
 					dataResponse.addRail(rail.getHexId());
 				} else {
 					dataResponse.addRail(rail);

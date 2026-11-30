@@ -46,9 +46,67 @@ public class VehicleExtraData extends VehicleExtraDataSchema {
 		immutableVehicleCars = new ObjectImmutableList<>(vehicleCars);
 	}
 
+	/**
+	 * Copies every serialized field directly instead of writing the whole object (path included) to JSON and reading it back.
+	 * The path entries are shared, as they were before. Vehicle cars and riding entities are shared too, since all their fields are final.
+	 * Interchange entries can still change ({@link InterchangeColorsForStationName#addColor}, sorting), so each is copied through its own serializer.
+	 * {@link #immutablePath} keeps the full path, as the JSON copy did; the copy is only ever serialized, so it is not read.
+	 */
+	private VehicleExtraData(VehicleExtraData vehicleExtraData) {
+		super(vehicleExtraData.depotId, vehicleExtraData.sidingId, vehicleExtraData.railLength, vehicleExtraData.totalVehicleLength, vehicleExtraData.repeatIndex1, vehicleExtraData.repeatIndex2, vehicleExtraData.acceleration, vehicleExtraData.deceleration, vehicleExtraData.isManualAllowed, vehicleExtraData.maxManualSpeed, vehicleExtraData.manualToAutomaticTime, vehicleExtraData.totalDistance, vehicleExtraData.defaultPosition);
+
+		previousRouteId = vehicleExtraData.previousRouteId;
+		previousPlatformId = vehicleExtraData.previousPlatformId;
+		previousStationId = vehicleExtraData.previousStationId;
+		previousRouteColor = vehicleExtraData.previousRouteColor;
+		previousRouteName = vehicleExtraData.previousRouteName;
+		previousRouteNumber = vehicleExtraData.previousRouteNumber;
+		previousRouteType = vehicleExtraData.previousRouteType;
+		previousRouteCircularState = vehicleExtraData.previousRouteCircularState;
+		previousStationName = vehicleExtraData.previousStationName;
+		previousRouteDestination = vehicleExtraData.previousRouteDestination;
+
+		thisRouteId = vehicleExtraData.thisRouteId;
+		thisPlatformId = vehicleExtraData.thisPlatformId;
+		thisStationId = vehicleExtraData.thisStationId;
+		thisRouteColor = vehicleExtraData.thisRouteColor;
+		thisRouteName = vehicleExtraData.thisRouteName;
+		thisRouteNumber = vehicleExtraData.thisRouteNumber;
+		thisRouteType = vehicleExtraData.thisRouteType;
+		thisRouteCircularState = vehicleExtraData.thisRouteCircularState;
+		thisStationName = vehicleExtraData.thisStationName;
+		thisRouteDestination = vehicleExtraData.thisRouteDestination;
+
+		nextRouteId = vehicleExtraData.nextRouteId;
+		nextPlatformId = vehicleExtraData.nextPlatformId;
+		nextStationId = vehicleExtraData.nextStationId;
+		nextRouteColor = vehicleExtraData.nextRouteColor;
+		nextRouteName = vehicleExtraData.nextRouteName;
+		nextRouteNumber = vehicleExtraData.nextRouteNumber;
+		nextRouteType = vehicleExtraData.nextRouteType;
+		nextRouteCircularState = vehicleExtraData.nextRouteCircularState;
+		nextStationName = vehicleExtraData.nextStationName;
+		nextRouteDestination = vehicleExtraData.nextRouteDestination;
+
+		isTerminating = vehicleExtraData.isTerminating;
+		for (final InterchangeColorsForStationName interchangeColorsForStationName : vehicleExtraData.interchangeColorsForStationNameList) {
+			interchangeColorsForStationNameList.add(new InterchangeColorsForStationName(new JsonReader(Utilities.getJsonObjectFromData(interchangeColorsForStationName))));
+		}
+		stoppingPoint = vehicleExtraData.stoppingPoint;
+		powerLevel = vehicleExtraData.powerLevel;
+		speedTarget = vehicleExtraData.speedTarget;
+		doorTarget = vehicleExtraData.doorTarget;
+		isCurrentlyManual = vehicleExtraData.isCurrentlyManual;
+
+		vehicleCars.addAll(vehicleExtraData.vehicleCars);
+		ridingEntities.addAll(vehicleExtraData.ridingEntities);
+
+		immutablePath = vehicleExtraData.immutablePath;
+		immutableVehicleCars = new ObjectImmutableList<>(vehicleCars);
+	}
+
 	public VehicleExtraData copy(int pathUpdateIndex) {
-		final VehicleExtraData newVehicleExtraData = new VehicleExtraData(new JsonReader(Utilities.getJsonObjectFromData(this)));
-		newVehicleExtraData.path.clear();
+		final VehicleExtraData newVehicleExtraData = new VehicleExtraData(this);
 
 		for (int i = pathUpdateIndex; i <= path.size(); i++) {
 			if (i == path.size() && !path.isEmpty()) {

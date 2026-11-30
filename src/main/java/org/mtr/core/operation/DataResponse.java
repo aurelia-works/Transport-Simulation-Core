@@ -1,5 +1,6 @@
 package org.mtr.core.operation;
 
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import org.mtr.core.data.*;
 import org.mtr.core.generated.operation.DataResponseSchema;
 import org.mtr.core.serializer.ReaderBase;
@@ -57,7 +58,9 @@ public final class DataResponse extends DataResponseSchema {
 			((ClientData) data).simplifiedRoutes.addAll(simplifiedRoutes);
 			data.depots.removeIf(depot -> !depotsToKeep.contains(depot.getId()));
 			data.depots.addAll(depots);
-			data.rails.removeIf(rail -> !railsToKeep.contains(rail.getHexId()));
+			// A client can hold thousands of rails, so look their ids up in a hash set instead of the list
+			final ObjectOpenHashSet<String> railsToKeepSet = new ObjectOpenHashSet<>(railsToKeep);
+			data.rails.removeIf(rail -> !railsToKeepSet.contains(rail.getHexId()));
 			data.rails.addAll(rails);
 			data.sync();
 		}
