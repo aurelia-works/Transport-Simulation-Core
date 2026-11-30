@@ -30,9 +30,9 @@ jobs:
         run: ./gradlew generateJavaSchemaClasses
       - name: Build
         run: ./gradlew build buildSrc:build -x test
-      # Tests don't work for some reason
-      # - name: Run JUnits
-      #   run: ./gradlew test
+      # RuntimeTests starts a live server and doesn't run here; the unit tests under org.mtr.core.data do
+      - name: Run unit tests
+        run: ./gradlew test --tests 'org.mtr.core.data.*'
       - name: Capture main build artifact
         uses: actions/upload-artifact@main
         with:

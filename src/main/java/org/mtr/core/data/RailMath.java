@@ -310,7 +310,8 @@ public class RailMath {
 			case TWO_RADII:
 				// Copied from NTE
 				if (verticalRadius <= 0) {
-					return (value / length) * (yEnd - yStart) + yStart;
+					// A rail with no length (nodes stacked vertically) only has its start
+					return length == 0 ? yStart : (value / length) * (yEnd - yStart) + yStart;
 				} else {
 					final double vTheta = getVTheta();
 					final double curveLength = Math.sin(vTheta) * verticalRadius;
@@ -322,6 +323,9 @@ public class RailMath {
 					} else if (value > length - curveLength) {
 						final double r = length - value;
 						return -sign * (verticalRadius - Math.sqrt(verticalRadius * verticalRadius - r * r)) + yEnd;
+					} else if (length - 2 * curveLength == 0) {
+						// The two curves meet in the middle (maximum vertical radius), so there is no straight part between them
+						return sign * curveHeight + yStart;
 					} else {
 						return sign * (((value - curveLength) / (length - 2 * curveLength)) * (Math.abs(yEnd - yStart) - 2 * curveHeight) + curveHeight) + yStart;
 					}
@@ -335,11 +339,16 @@ public class RailMath {
 
 				final double cableOffsetValue = value - 0.5;
 				final double offsetLength = length - 1;
-				final double posY = yStart + (yEnd - yStart) * cableOffsetValue / offsetLength;
+				// A cable of length 1 has no middle part, only its point at 0.5
+				final double posY = offsetLength == 0 ? yStart : yStart + (yEnd - yStart) * cableOffsetValue / offsetLength;
 				final double dip = offsetLength * offsetLength / 4 / CABLE_CURVATURE_SCALE;
 				return posY + (dip > MAX_CABLE_DIP ? MAX_CABLE_DIP / dip : 1) * (cableOffsetValue - offsetLength) * cableOffsetValue / CABLE_CURVATURE_SCALE;
 			default:
 				final double intercept = length / 2;
+				if (intercept == 0) {
+					// A rail with no length (nodes stacked vertically) only has its start
+					return yStart;
+				}
 				final double yChange;
 				final double yInitial;
 				final double offsetValue;
@@ -361,7 +370,8 @@ public class RailMath {
 	private double getVTheta() {
 		final double height = Math.abs(yEnd - yStart);
 		final double length = getLength();
-		return 2 * Math.atan2(Math.sqrt(height * height - 4 * verticalRadius * height + length * length) - length, height - 4 * verticalRadius);
+		// At the largest vertical radius the radicand is zero in theory but can round to just below it
+		return 2 * Math.atan2(Math.sqrt(Math.max(0, height * height - 4 * verticalRadius * height + length * length)) - length, height - 4 * verticalRadius);
 	}
 
 	private static Vector getPositionXZ(double h, double k, double r, double t, double radiusOffset, boolean isStraight) {
