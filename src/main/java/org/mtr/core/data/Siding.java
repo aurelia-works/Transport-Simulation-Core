@@ -473,7 +473,8 @@ public final class Siding extends SidingSchema implements Utilities {
 	}
 
 	public void getOBATripDetailsWithDataUsed(SingleElement<TripDetails> singleElement, long currentMillis, int tripIndex, int departureIndex, long departureOffset) {
-		final Trip trip = Utilities.getElement(trips, tripIndex);
+		// The trip index comes from the requested trip id, and a negative one would wrap to the last trip
+		final Trip trip = tripIndex >= 0 ? Utilities.getElement(trips, tripIndex) : null;
 		if (trip != null) {
 			trip.getOBATripDetailsWithDataUsed(
 					singleElement,
@@ -482,7 +483,8 @@ public final class Siding extends SidingSchema implements Utilities {
 					departureIndex,
 					departureOffset,
 					Utilities.getElement(trips, tripIndex + 1),
-					Utilities.getElement(trips, tripIndex - 1)
+					// The first trip has no previous trip, as the last has no next one; index -1 would wrap to the last trip
+					tripIndex > 0 ? Utilities.getElement(trips, tripIndex - 1) : null
 			);
 		}
 	}

@@ -294,7 +294,8 @@ public class Vehicle extends VehicleSchema implements Utilities {
 		if (isCurrentlyManual()) {
 			if (railProgress == pathData.getStartDistance()) {
 				// Stopped behind a node
-				final PathData currentPathData = Utilities.getElement(vehicleExtraData.immutablePath, currentIndex - 1);
+				// Index -1 would wrap to the end of the path in Utilities.getElement
+				final PathData currentPathData = currentIndex > 0 ? Utilities.getElement(vehicleExtraData.immutablePath, currentIndex - 1) : null;
 				final PathData nextPathData = Utilities.getElement(vehicleExtraData.immutablePath, vehicleExtraData.getRepeatIndex2() > 0 && currentIndex >= vehicleExtraData.getRepeatIndex2() ? vehicleExtraData.getRepeatIndex1() : currentIndex);
 				final boolean isOpposite = currentPathData != null && nextPathData != null && currentPathData.isOppositeRail(nextPathData);
 				final double nextStartDistance = nextPathData == null ? 0 : nextPathData.getStartDistance() + (isOpposite ? vehicleExtraData.getTotalVehicleLength() : 0);
@@ -317,7 +318,8 @@ public class Vehicle extends VehicleSchema implements Utilities {
 		} else {
 			if (railProgress == pathData.getStartDistance()) {
 				// Stopped behind a node
-				final PathData currentPathData = Utilities.getElement(vehicleExtraData.immutablePath, currentIndex - 1);
+				// Index -1 would wrap to the end of the path in Utilities.getElement
+				final PathData currentPathData = currentIndex > 0 ? Utilities.getElement(vehicleExtraData.immutablePath, currentIndex - 1) : null;
 				final PathData nextPathData = Utilities.getElement(vehicleExtraData.immutablePath, vehicleExtraData.getRepeatIndex2() > 0 && currentIndex >= vehicleExtraData.getRepeatIndex2() ? vehicleExtraData.getRepeatIndex1() : currentIndex);
 				final boolean isOpposite = currentPathData != null && nextPathData != null && currentPathData.isOppositeRail(nextPathData);
 				final double nextStartDistance = nextPathData == null ? 0 : nextPathData.getStartDistance() + (isOpposite ? vehicleExtraData.getTotalVehicleLength() : 0);
