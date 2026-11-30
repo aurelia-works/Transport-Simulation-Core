@@ -38,6 +38,11 @@ public final class Depot extends DepotSchema implements Utilities {
 	private final LongAVLTreeSet generatingSidingIds = new LongAVLTreeSet();
 
 	public static final int CONTINUOUS_MOVEMENT_FREQUENCY = 8000;
+	/**
+	 * Frequencies arrive unchecked from packets and saved data. This caps them at one departure every minute of the day (12 times the highest any depot screen sets),
+	 * so a huge value can't fill the day with departures that every siding and repeat then has to generate.
+	 */
+	private static final long MAX_FREQUENCY = 240;
 	private static final String KEY_PATH = "path";
 
 	public Depot(TransportMode transportMode, Data data) {
@@ -289,8 +294,8 @@ public final class Depot extends DepotSchema implements Utilities {
 				}
 
 				for (int i = 0; i < HOURS_PER_DAY; i++) {
-					final long frequency = getFrequency(((Simulator) data).isTimeMoving() ? i : ((Simulator) data).getHour());
-					if (frequency == 0) {
+					final long frequency = Math.min(MAX_FREQUENCY, getFrequency(((Simulator) data).isTimeMoving() ? i : ((Simulator) data).getHour()));
+					if (frequency <= 0) {
 						continue;
 					}
 
