@@ -227,7 +227,8 @@ public final class Depot extends DepotSchema implements Utilities {
 			nextData = Utilities.getElement(platformsInRoute, (stopIndex + 1) % platformCount);
 			nextNextData = Utilities.getElement(platformsInRoute, (stopIndex + 2) % platformCount);
 		} else {
-			previousData = Utilities.getElement(platformsInRoute, stopIndex - 1);
+			// At the first stop of a route that doesn't repeat there is no previous stop; index -1 would wrap to the last one
+			previousData = stopIndex > 0 ? Utilities.getElement(platformsInRoute, stopIndex - 1) : null;
 			thisData = Utilities.getElement(platformsInRoute, stopIndex);
 			nextData = Utilities.getElement(platformsInRoute, stopIndex + 1);
 			nextNextData = Utilities.getElement(platformsInRoute, stopIndex + 2);
