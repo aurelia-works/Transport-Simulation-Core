@@ -172,7 +172,13 @@ public class PathData extends PathDataSchema implements ConditionalList {
 	private static long getRailSpeed(ObjectList<PathData> path, int currentIndex, long defaultSpeedKilometersPerHour) {
 		for (int offset = 0; offset <= Math.max(currentIndex, path.size() - currentIndex - 1); offset++) {
 			for (int sign = -1; sign <= 1; sign += 2) {
-				final PathData pathData = Utilities.getElement(path, currentIndex + sign * offset);
+				final int index = currentIndex + sign * offset;
+				// A negative index would wrap to the end of the path in Utilities.getElement
+				if (index < 0) {
+					continue;
+				}
+
+				final PathData pathData = Utilities.getElement(path, index);
 
 				if (pathData == null) {
 					break;
