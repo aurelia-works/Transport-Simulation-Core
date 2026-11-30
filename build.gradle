@@ -86,7 +86,39 @@ tasks.withType(AbstractArchiveTask).configureEach {
 // ./gradlew generateJavaSchemaClasses atrJar -PatrLibs=<ATR repo>/libs
 def atrSourceDir = layout.buildDirectory.dir("atr/src")
 
+// The system map website. WebserverSetup bakes website/dist into WebserverResources while Gradle configures the build,
+// so a jar built without the Angular site has an empty map page. atrJar builds the site and regenerates that class.
+// The schema tasks do their work when Gradle sets them up, so depending on them by name runs them.
+def npm = System.getProperty("os.name").toLowerCase().contains("windows") ? "npm.cmd" : "npm"
+
+tasks.register("atrWebsiteInstall", Exec) {
+	workingDir "website"
+	commandLine npm, "ci"
+	inputs.file("website/package-lock.json")
+	outputs.dir("website/node_modules")
+}
+
+tasks.register("atrWebsite", Exec) {
+	dependsOn("atrWebsiteInstall", "generateTypeScriptSchemaClasses")
+	workingDir "website"
+	commandLine npm, "run", "build"
+}
+
+tasks.register("atrWebserverResources") {
+	dependsOn("atrWebsite", "generateJavaSchemaClasses")
+	doLast {
+		if (!file("website/dist/website/browser/index.html").isFile()) {
+			throw new GradleException("The system map website did not build: website/dist/website/browser/index.html is missing")
+		}
+		WebserverSetup.setup(project.rootDir, "", "core")
+		if (!file("src/main/java/org/mtr/core/generated/WebserverResources.java").getText("UTF-8").contains('case "index.html"')) {
+			throw new GradleException("WebserverResources has no index.html, so the system map page would be empty")
+		}
+	}
+}
+
 tasks.register("atrSources", Copy) {
+	dependsOn("atrWebserverResources")
 	from("src/main/java")
 	into(atrSourceDir)
 	filteringCharset = "UTF-8"
