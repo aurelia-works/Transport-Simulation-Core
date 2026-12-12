@@ -10,6 +10,7 @@ import org.mtr.core.serializer.SerializedDataBaseWithId;
 import org.mtr.core.simulation.Simulator;
 
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -122,16 +123,7 @@ public abstract class Data {
 				depot.writePathCache();
 			});
 
-			// clear station connections
-			// write station connections
-			stations.forEach(station1 -> {
-				station1.connectedStations.clear();
-				stations.forEach(station2 -> {
-					if (station1 != station2 && station1.intersecting(station2)) {
-						station1.connectedStations.add(station2);
-					}
-				});
-			});
+			connectStations();
 
 			if (this instanceof Simulator) {
 				try {
@@ -149,6 +141,43 @@ public abstract class Data {
 			}
 		} catch (Exception e) {
 			Main.LOGGER.error("", e);
+		}
+	}
+
+	/**
+	 * Scan along the wider axis of the network. Once the next station starts beyond this station's far edge,
+	 * every station after it is out of reach too. The exact corner test still decides which transfers exist.
+	 */
+	private void connectStations() {
+		final ObjectArrayList<Station> ordered = new ObjectArrayList<>(stations.size());
+		long minX = Long.MAX_VALUE, maxX = Long.MIN_VALUE, minZ = Long.MAX_VALUE, maxZ = Long.MIN_VALUE;
+		for (final Station station : stations) {
+			station.connectedStations.clear();
+			if (AreaBase.validCorners(station)) {
+				ordered.add(station);
+				minX = Math.min(minX, station.getMinX());
+				maxX = Math.max(maxX, station.getMaxX());
+				minZ = Math.min(minZ, station.getMinZ());
+				maxZ = Math.max(maxZ, station.getMaxZ());
+			}
+		}
+
+		final boolean alongX = (double) maxX - minX >= (double) maxZ - minZ;
+		ordered.sort(alongX ? Comparator.comparingLong(Station::getMinX) : Comparator.comparingLong(Station::getMinZ));
+		for (int i = 0; i < ordered.size(); i++) {
+			final Station first = ordered.get(i);
+			// Utilities.isBetween compares as doubles, including both boundaries.
+			final double end = alongX ? first.getMaxX() : first.getMaxZ();
+			for (int j = i + 1; j < ordered.size(); j++) {
+				final Station second = ordered.get(j);
+				if ((alongX ? second.getMinX() : second.getMinZ()) > end) {
+					break;
+				}
+				if (first.intersecting(second)) {
+					first.connectedStations.add(second);
+					second.connectedStations.add(first);
+				}
+			}
 		}
 	}
 
