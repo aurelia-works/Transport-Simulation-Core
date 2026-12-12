@@ -145,12 +145,13 @@ public abstract class Data {
 	}
 
 	/**
-	 * Scan along the wider axis of the network. Once the next station starts beyond this station's far edge,
+	 * Scan along the axis with less station width per unit of network span. Once the next station starts beyond this station's far edge,
 	 * every station after it is out of reach too. The exact corner test still decides which transfers exist.
 	 */
 	private void connectStations() {
 		final ObjectArrayList<Station> ordered = new ObjectArrayList<>(stations.size());
 		long minX = Long.MAX_VALUE, maxX = Long.MIN_VALUE, minZ = Long.MAX_VALUE, maxZ = Long.MIN_VALUE;
+		double widthX = 0, widthZ = 0;
 		for (final Station station : stations) {
 			station.connectedStations.clear();
 			if (AreaBase.validCorners(station)) {
@@ -159,10 +160,16 @@ public abstract class Data {
 				maxX = Math.max(maxX, station.getMaxX());
 				minZ = Math.min(minZ, station.getMinZ());
 				maxZ = Math.max(maxZ, station.getMaxZ());
+				widthX += (double) station.getMaxX() - station.getMinX() + 1;
+				widthZ += (double) station.getMaxZ() - station.getMinZ() + 1;
 			}
 		}
 
-		final boolean alongX = (double) maxX - minX >= (double) maxZ - minZ;
+		if (ordered.size() < 2) {
+			return;
+		}
+		// A single wide station can make the longer axis the worst one to scan.
+		final boolean alongX = ((double) maxX - minX + 1) / widthX >= ((double) maxZ - minZ + 1) / widthZ;
 		ordered.sort(alongX ? Comparator.comparingLong(Station::getMinX) : Comparator.comparingLong(Station::getMinZ));
 		for (int i = 0; i < ordered.size(); i++) {
 			final Station first = ordered.get(i);
@@ -174,8 +181,26 @@ public abstract class Data {
 					break;
 				}
 				if (first.intersecting(second)) {
-					first.connectedStations.add(second);
-					second.connectedStations.add(first);
+					addConnection(first, second);
+					addConnection(second, first);
+				}
+			}
+		}
+	}
+
+	private void addConnection(Station from, Station to) {
+		if (!from.connectedStations.add(to)) {
+			// NameColorDataBase compares concatenated strings. Distinct IDs can tie, and the original scan
+			// kept whichever matching station came first in the saved order.
+			final Station retained = from.connectedStations.get(to);
+			for (final Station station : stations) {
+				if (station == retained) {
+					return;
+				}
+				if (station == to) {
+					from.connectedStations.remove(retained);
+					from.connectedStations.add(to);
+					return;
 				}
 			}
 		}

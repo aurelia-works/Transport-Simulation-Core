@@ -1,6 +1,8 @@
 package org.mtr.core.data;
 
+import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
+import org.mtr.core.serializer.JsonReader;
 
 import java.util.ArrayList;
 
@@ -33,6 +35,31 @@ class StationConnectionTests {
 		assertGraph(data, order);
 		assertTrue(touching.connectedStations.contains(far));
 		assertTrue(inside.connectedStations.isEmpty());
+	}
+
+	@Test
+	void transfersKeepTheFirstSavedIdWhenStationSortKeysCollide() {
+		final Data data = new Data() {};
+		final Station hub = add(data, "Hub", -30, -30, -30, 30, 30, 30);
+		final Station first = central(data, 1, 11, 10);
+		final Station second = central(data, 11, 1, -10);
+		assertEquals(0, first.compareTo(second));
+		for (int i = 0; i < 2; i++) {
+			data.sync();
+			assertEquals(1, hub.connectedStations.size());
+			assertEquals(1, hub.connectedStations.first().getId());
+		}
+	}
+
+	private static Station central(Data data, long id, int color, int offset) {
+		final JsonObject saved = new JsonObject();
+		saved.addProperty("id", id);
+		saved.addProperty("color", color);
+		saved.addProperty("name", "Central");
+		final Station station = new Station(new JsonReader(saved), data);
+		station.setCorners(new Position(offset, 0, offset), new Position(offset + 2, 2, offset + 2));
+		data.stations.add(station);
+		return station;
 	}
 
 	private static Station add(Data data, String name, int x1, int y1, int z1, int x2, int y2, int z2) {
