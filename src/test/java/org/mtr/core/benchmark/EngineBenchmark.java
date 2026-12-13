@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -34,8 +35,8 @@ public final class EngineBenchmark {
 	private static final ObjectArrayList<String> ROWS = new ObjectArrayList<>();
 
 	public static void main(String[] args) throws IOException {
-		ROWS.add(String.format("Java %s (%s), %d processors, max heap %d MB, %s", System.getProperty("java.version"), System.getProperty("java.vendor"), Runtime.getRuntime().availableProcessors(), Runtime.getRuntime().maxMemory() / 1024 / 1024, System.getProperty("os.name")));
-		ROWS.add(String.format(ROW_FORMAT, "benchmark", "size", "stat", "ms"));
+		ROWS.add(String.format(Locale.ROOT, "Java %s (%s), %d processors, max heap %d MB, %s", System.getProperty("java.version"), System.getProperty("java.vendor"), Runtime.getRuntime().availableProcessors(), Runtime.getRuntime().maxMemory() / 1024 / 1024, System.getProperty("os.name")));
+		ROWS.add(String.format(Locale.ROOT, ROW_FORMAT, "benchmark", "size", "stat", "ms"));
 
 		worldLoad(10000, 5);
 		worldLoad(50000, 3);
@@ -277,11 +278,11 @@ public final class EngineBenchmark {
 	}
 
 	private static void addRow(String benchmark, String size, String stat, double millis) {
-		addRow(benchmark, size, stat, String.format("%.2f", millis));
+		addRow(benchmark, size, stat, String.format(Locale.ROOT, "%.2f", millis));
 	}
 
 	private static void addRow(String benchmark, String size, String stat, String value) {
-		final String row = String.format(ROW_FORMAT, benchmark, size, stat, value);
+		final String row = String.format(Locale.ROOT, ROW_FORMAT, benchmark, size, stat, value);
 		System.out.println(row);
 		ROWS.add(row);
 	}
