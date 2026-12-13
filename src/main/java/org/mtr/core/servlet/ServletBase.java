@@ -103,17 +103,19 @@ public abstract class ServletBase extends HttpServlet {
 			if (httpResponseStatus == HttpResponseStatus.REDIRECT) {
 				httpServletResponse.addHeader("Location", content);
 			}
+			// Set the status before writing, because a large write commits the response
+			httpServletResponse.setStatus(httpResponseStatus.code);
 			servletOutputStream.setWriteListener(new WriteListener() {
 				@Override
 				public void onWritePossible() {
 					try {
 						while (servletOutputStream.isReady()) {
 							if (!byteBuffer.hasRemaining()) {
-								httpServletResponse.setStatus(httpResponseStatus.code);
 								asyncContext.complete();
 								return;
 							}
-							servletOutputStream.write(byteBuffer.get());
+							servletOutputStream.write(byteBuffer.array(), byteBuffer.position(), byteBuffer.remaining());
+							byteBuffer.position(byteBuffer.limit());
 						}
 					} catch (Exception e) {
 						Main.LOGGER.error("", e);
