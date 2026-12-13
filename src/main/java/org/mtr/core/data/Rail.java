@@ -14,6 +14,10 @@ import org.mtr.core.tool.Utilities;
 public final class Rail extends RailSchema {
 
 	private long manualBlockCooldown;
+	/**
+	 * Whether the reservations changed between the last two ticks, set by {@link #rollReservations()}
+	 */
+	private boolean reservationsChanged;
 
 	public final double speedLimit1MetersPerMillisecond;
 	public final double speedLimit2MetersPerMillisecond;
@@ -166,21 +170,35 @@ public final class Rail extends RailSchema {
 		return Utilities.isBetween(position, railMath.minX, railMath.minY, railMath.minZ, railMath.maxX, railMath.maxY, railMath.maxZ, radius);
 	}
 
+	/**
+	 * Rolls over every rail's reservations and tells each client about the rails near it. Clients get the same updates as when
+	 * {@link #tick1(Simulator)} runs for every rail, but a client only checks every rail when it moved or the rails were edited.
+	 * Otherwise it only checks the rails whose reservations changed.
+	 */
+	public static void tickSignalBlocks(Simulator simulator) {
+		final ObjectArrayList<Rail> changedRails = new ObjectArrayList<>();
+		for (final Rail rail : simulator.rails) {
+			if (rail.rollReservations()) {
+				changedRails.add(rail);
+			}
+		}
+
+		for (final Client client : simulator.clients) {
+			client.updateRails(simulator, changedRails);
+		}
+	}
+
+	/**
+	 * Rolls over the reservations and tells every client near this rail about it. {@link #tickSignalBlocks(Simulator)} does this for all rails at once.
+	 */
 	public void tick1(Simulator simulator) {
-		final boolean needsUpdate = !Utilities.sameItems(preBlockedVehicleIds.keySet(), preBlockedVehicleIdsOld.keySet()) || !Utilities.sameItems(currentlyBlockedVehicleIds.keySet(), currentlyBlockedVehicleIdsOld.keySet());
+		final boolean needsUpdate = reservationsChangedSinceLastTick();
 		simulator.clients.forEach(client -> {
 			if (closeTo(client.getPosition(), client.getUpdateRadius())) {
 				client.update(this, needsUpdate);
 			}
 		});
-
-		preBlockedVehicleIdsOld.clear();
-		preBlockedVehicleIdsOld.putAll(preBlockedVehicleIds);
-		preBlockedVehicleIds.clear();
-
-		currentlyBlockedVehicleIdsOld.clear();
-		currentlyBlockedVehicleIdsOld.putAll(currentlyBlockedVehicleIds);
-		currentlyBlockedVehicleIds.clear();
+		moveReservationsToOld();
 	}
 
 	public void tick2(long millisElapsed) {
@@ -299,6 +317,43 @@ public final class Rail extends RailSchema {
 				Angle.fromAngle(angle1 + (Angle.similarFacing(angleDifference, angle1) ? 0 : 180)),
 				Angle.fromAngle(angle2 + (Angle.similarFacing(angleDifference, angle2) ? 180 : 0))
 		);
+	}
+
+	/**
+	 * Does the reservation part of {@link #tick1(Simulator)}. A rail that wasn't reserved this tick or last tick has nothing to compare
+	 * or move, so it is skipped. A rail whose reservations just ended still runs once more, so clients get the update that clears it.
+	 *
+	 * @return whether clients near this rail need an update
+	 */
+	boolean rollReservations() {
+		if (preBlockedVehicleIds.isEmpty() && currentlyBlockedVehicleIds.isEmpty() && preBlockedVehicleIdsOld.isEmpty() && currentlyBlockedVehicleIdsOld.isEmpty()) {
+			reservationsChanged = false;
+		} else {
+			reservationsChanged = reservationsChangedSinceLastTick();
+			moveReservationsToOld();
+		}
+		return reservationsChanged;
+	}
+
+	/**
+	 * @return what the last {@link #rollReservations()} returned
+	 */
+	boolean getReservationsChanged() {
+		return reservationsChanged;
+	}
+
+	private boolean reservationsChangedSinceLastTick() {
+		return !Utilities.sameItems(preBlockedVehicleIds.keySet(), preBlockedVehicleIdsOld.keySet()) || !Utilities.sameItems(currentlyBlockedVehicleIds.keySet(), currentlyBlockedVehicleIdsOld.keySet());
+	}
+
+	private void moveReservationsToOld() {
+		preBlockedVehicleIdsOld.clear();
+		preBlockedVehicleIdsOld.putAll(preBlockedVehicleIds);
+		preBlockedVehicleIds.clear();
+
+		currentlyBlockedVehicleIdsOld.clear();
+		currentlyBlockedVehicleIdsOld.putAll(currentlyBlockedVehicleIds);
+		currentlyBlockedVehicleIds.clear();
 	}
 
 	private static void reserveRail(long vehicleId, long color, ObjectOpenHashSet<Rail> visitedRails, Rail rail, boolean currentlyBlocked) {

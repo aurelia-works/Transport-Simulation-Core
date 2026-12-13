@@ -18,6 +18,10 @@ import java.util.function.Supplier;
 public abstract class Data {
 
 	private long currentMillis;
+	/**
+	 * Counts calls to {@link #sync()}, so code that caches something about the rails can tell when they were edited
+	 */
+	private long syncCount;
 
 	public final ObjectArraySet<Station> stations = new ObjectArraySet<>();
 	public final ObjectArraySet<Platform> platforms = new ObjectArraySet<>();
@@ -40,7 +44,12 @@ public abstract class Data {
 	public final ObjectOpenHashSet<Position> runwaysOutbound = new ObjectOpenHashSet<>();
 	public final Long2ObjectOpenHashMap<Position> platformIdToPosition = new Long2ObjectOpenHashMap<>();
 
+	long getSyncCount() {
+		return syncCount;
+	}
+
 	public void sync() {
+		syncCount++;
 		try {
 			// clear rail connections
 			// write rail connections

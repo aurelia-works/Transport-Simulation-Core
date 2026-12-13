@@ -273,7 +273,7 @@ public class Simulator extends Data implements Utilities {
 				vehiclePositionsForTransportMode.add(new Object2ObjectAVLTreeMap<>());
 			});
 
-			rails.forEach(rail -> rail.tick1(this));
+			Rail.tickSignalBlocks(this);
 			rails.forEach(rail -> rail.tick2(millisElapsed));
 			depots.forEach(Depot::tick);
 
