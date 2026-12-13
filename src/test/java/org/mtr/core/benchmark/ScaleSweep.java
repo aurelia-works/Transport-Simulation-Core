@@ -1,5 +1,6 @@
 package org.mtr.core.benchmark;
 
+import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import org.apache.commons.io.FileUtils;
 import org.mtr.core.data.*;
@@ -32,15 +33,16 @@ public final class ScaleSweep {
 
 	private static final Path ROOT = Paths.get("build/benchmark/scale-sweep");
 	private static final String DIMENSION = "benchmark";
-	private static final int STATIONS_PER_LINE = 5;
-	private static final int STATION_SPACING = 400;
-	private static final int LINE_SPACING = 200;
-	private static final int TRACK_SPACING = 40;
+	static final int STATIONS_PER_LINE = 5;
+	static final int STATION_SPACING = 400;
+	static final int LINE_SPACING = 200;
+	static final int TRACK_SPACING = 40;
 	private static final int RAIL_LENGTH = 20;
-	private static final long SPEED = 80;
-	private static final long DEPARTURE_SPACING = 20000;
-	private static final long WARM_UP_MILLIS = 10 * 60 * 1000;
-	private static final int TICK_MILLIS = 50;
+	static final long SPEED = 80;
+	private static final long PLATFORM_SPEED = 80;
+	static final long DEPARTURE_SPACING = 20000;
+	static final long WARM_UP_MILLIS = 10 * 60 * 1000;
+	static final int TICK_MILLIS = 50;
 	private static final int TIMED_TICKS = 200;
 	private static final int CLIENT_RADIUS = 128;
 	private static final String ROW_FORMAT = "%-14s | %-26s | %-30s | %12s";
@@ -193,7 +195,7 @@ public final class ScaleSweep {
 	/**
 	 * Adds one loop line with its stations, platforms, depot, sidings and route.
 	 */
-	private static Depot addLine(Simulator simulator, int line, int trains) {
+	static Depot addLine(Simulator simulator, int line, int trains) {
 		final long z = (long) line * LINE_SPACING;
 		final long zWest = z + TRACK_SPACING;
 		final long lastPlatformEnd = (long) (STATIONS_PER_LINE - 1) * STATION_SPACING + RAIL_LENGTH;
@@ -202,8 +204,8 @@ public final class ScaleSweep {
 
 		for (int i = 0; i < STATIONS_PER_LINE; i++) {
 			final long x = (long) i * STATION_SPACING;
-			eastbound.add(addPlatform(simulator, x, z));
-			westbound.add(addPlatform(simulator, x, zWest));
+			eastbound.add(addPlatform(simulator, x, z, true));
+			westbound.add(addPlatform(simulator, x, zWest, false));
 
 			final Station station = new Station(simulator);
 			station.setCorners(new Position(x - 10, -2, z - 10), new Position(x + RAIL_LENGTH + 10, 6, zWest + 10));
@@ -211,29 +213,32 @@ public final class ScaleSweep {
 
 			if (i < STATIONS_PER_LINE - 1) {
 				for (long railX = x + RAIL_LENGTH; railX < x + STATION_SPACING; railX += RAIL_LENGTH) {
-					simulator.rails.add(straightRail(new Position(railX, 0, z), new Position(railX + RAIL_LENGTH, 0, z)));
-					simulator.rails.add(straightRail(new Position(railX, 0, zWest), new Position(railX + RAIL_LENGTH, 0, zWest)));
+					simulator.rails.add(oneWay(new Position(railX, 0, z), Angle.E, new Position(railX + RAIL_LENGTH, 0, z), Angle.W, SPEED, false));
+					simulator.rails.add(oneWay(new Position(railX + RAIL_LENGTH, 0, zWest), Angle.W, new Position(railX, 0, zWest), Angle.E, SPEED, false));
 				}
 			}
 		}
 
-		// The turn at the east end, then the turn at the west end back onto the eastbound track
+		// The turn at the east end, then the turn at the west end back onto the eastbound track.
+		// Every rail on the line is one-way, so the path finder can never send a train the wrong way down a track.
 		final long turn = TRACK_SPACING / 2;
-		simulator.rails.add(curve(new Position(lastPlatformEnd, 0, z), Angle.E, new Position(lastPlatformEnd + turn, 0, z + turn), Angle.N));
-		simulator.rails.add(curve(new Position(lastPlatformEnd + turn, 0, z + turn), Angle.S, new Position(lastPlatformEnd, 0, zWest), Angle.E));
-		simulator.rails.add(curve(new Position(0, 0, zWest), Angle.W, new Position(-turn, 0, z + turn), Angle.S));
-		simulator.rails.add(curve(new Position(-turn, 0, z + turn), Angle.N, new Position(0, 0, z), Angle.W));
+		simulator.rails.add(oneWay(new Position(lastPlatformEnd, 0, z), Angle.E, new Position(lastPlatformEnd + turn, 0, z + turn), Angle.N, SPEED, false));
+		simulator.rails.add(oneWay(new Position(lastPlatformEnd + turn, 0, z + turn), Angle.S, new Position(lastPlatformEnd, 0, zWest), Angle.E, SPEED, false));
+		simulator.rails.add(oneWay(new Position(0, 0, zWest), Angle.W, new Position(-turn, 0, z + turn), Angle.S, SPEED, false));
+		simulator.rails.add(oneWay(new Position(-turn, 0, z + turn), Angle.N, new Position(0, 0, z), Angle.W, SPEED, false));
 
 		// The depot: sidings stacked one block apart, each joining the start of the eastbound track
 		final Depot depot = new Depot(TransportMode.TRAIN, simulator);
 		depot.setCorners(new Position(-250, -1, z - 5), new Position(-190, trains + 1, z + 5));
+		// Trains loop the line for ever and never come back to the depot, so this has to be set before the paths are generated
+		depot.setRepeatInfinitely(true);
 		simulator.depots.add(depot);
 		final Position lineStart = new Position(0, 0, z);
 		for (int i = 0; i < trains; i++) {
 			final Position sidingStart = new Position(-220, i, z);
 			final Position sidingEnd = new Position(-200, i, z);
 			simulator.rails.add(Rail.newSidingRail(sidingStart, Angle.E, sidingEnd, Angle.W, Rail.Shape.QUADRATIC, 0, new ObjectArrayList<>(), TransportMode.TRAIN));
-			simulator.rails.add(straightRail(sidingEnd, lineStart));
+			simulator.rails.add(oneWay(sidingEnd, Angle.E, lineStart, Angle.W, SPEED, false));
 			final Siding siding = new Siding(sidingStart, sidingEnd, RAIL_LENGTH, TransportMode.TRAIN, simulator);
 			siding.setVehicleCars(ObjectArrayList.of(new VehicleCar("sweep_car", RAIL_LENGTH - 1, 2, 2, RAIL_LENGTH - 3, 0, 0)));
 			siding.setMaxVehicles(1);
@@ -250,10 +255,10 @@ public final class ScaleSweep {
 		return depot;
 	}
 
-	private static Platform addPlatform(Simulator simulator, long x, long z) {
+	private static Platform addPlatform(Simulator simulator, long x, long z, boolean eastbound) {
 		final Position start = new Position(x, 0, z);
 		final Position end = new Position(x + RAIL_LENGTH, 0, z);
-		simulator.rails.add(Rail.newPlatformRail(start, Angle.E, end, Angle.W, Rail.Shape.QUADRATIC, 0, new ObjectArrayList<>(), TransportMode.TRAIN));
+		simulator.rails.add(eastbound ? oneWay(start, Angle.E, end, Angle.W, PLATFORM_SPEED, true) : oneWay(end, Angle.W, start, Angle.E, PLATFORM_SPEED, true));
 		final Platform platform = new Platform(start, end, TransportMode.TRAIN, simulator);
 		simulator.platforms.add(platform);
 		return platform;
@@ -271,10 +276,14 @@ public final class ScaleSweep {
 	/**
 	 * Ticks at the game's pace of one tick every {@value TICK_MILLIS} ms, so each tick simulates the same time as on a server.
 	 */
-	private static void timedTicks(Simulator simulator, String name, String graph, String clients) throws InterruptedException {
+	private static void timedTicks(Simulator simulator, String name, String graph, String clients) throws Exception {
 		final int warmUpTicks = 40;
 		final double[] times = new double[TIMED_TICKS];
+		Long2DoubleOpenHashMap progressBefore = null;
 		for (int i = 0; i < warmUpTicks + TIMED_TICKS; i++) {
+			if (i == warmUpTicks) {
+				progressBefore = railProgress(simulator);
+			}
 			final long start = System.nanoTime();
 			simulator.tick();
 			simulator.processMessagesS2C(queueObject -> {
@@ -288,9 +297,28 @@ public final class ScaleSweep {
 				Thread.sleep(sleep);
 			}
 		}
+		// A jammed network ticks fast because nothing moves, so count the trains that really moved
+		final Long2DoubleOpenHashMap progressAfter = railProgress(simulator);
+		final Long2DoubleOpenHashMap before = progressBefore;
+		final long moved = progressAfter.long2DoubleEntrySet().stream().filter(entry -> before != null && before.containsKey(entry.getLongKey()) && before.get(entry.getLongKey()) != entry.getDoubleValue()).count();
+		addRow(name, graph, "trains that moved, " + clients, moved + " / " + progressAfter.size());
 		addRow(name, graph, "tick, " + clients + ", mean of " + TIMED_TICKS + ", ms", mean(times));
 		addRow(name, graph, "tick, " + clients + ", 99th of " + TIMED_TICKS + ", ms", percentile(times, 0.99));
 		addRow(name, graph, "tick, " + clients + ", max of " + TIMED_TICKS + ", ms", max(times));
+	}
+
+	private static Long2DoubleOpenHashMap railProgress(Simulator simulator) throws ReflectiveOperationException {
+		final Field vehicles = Siding.class.getDeclaredField("vehicles");
+		vehicles.setAccessible(true);
+		final Field railProgress = Class.forName("org.mtr.core.generated.data.VehicleSchema").getDeclaredField("railProgress");
+		railProgress.setAccessible(true);
+		final Long2DoubleOpenHashMap progress = new Long2DoubleOpenHashMap();
+		for (final Siding siding : simulator.sidings) {
+			for (final Object vehicle : (Collection<?>) vehicles.get(siding)) {
+				progress.put(((Vehicle) vehicle).getId(), railProgress.getDouble(vehicle));
+			}
+		}
+		return progress;
 	}
 
 	private static int runningTrains(Simulator simulator) throws ReflectiveOperationException {
@@ -307,18 +335,17 @@ public final class ScaleSweep {
 		return count;
 	}
 
-	private static void setCurrentMillis(Simulator simulator, long millis) throws ReflectiveOperationException {
+	static void setCurrentMillis(Simulator simulator, long millis) throws ReflectiveOperationException {
 		final Method method = Data.class.getDeclaredMethod("setCurrentMillis", long.class);
 		method.setAccessible(true);
 		method.invoke(simulator, millis);
 	}
 
-	private static Rail straightRail(Position west, Position east) {
-		return Rail.newRail(west, Angle.E, east, Angle.W, Rail.Shape.QUADRATIC, 0, new ObjectArrayList<>(), SPEED, SPEED, false, false, true, false, true, TransportMode.TRAIN);
-	}
-
-	private static Rail curve(Position position1, Angle angle1, Position position2, Angle angle2) {
-		return Rail.newRail(position1, angle1, position2, angle2, Rail.Shape.QUADRATIC, 0, new ObjectArrayList<>(), SPEED, SPEED, false, false, true, false, true, TransportMode.TRAIN);
+	/**
+	 * A rail that can only be travelled from {@code from} to {@code to}.
+	 */
+	private static Rail oneWay(Position from, Angle fromAngle, Position to, Angle toAngle, long speed, boolean platform) {
+		return Rail.newRail(from, fromAngle, to, toAngle, Rail.Shape.QUADRATIC, 0, new ObjectArrayList<>(), speed, 0, platform, false, !platform, false, true, TransportMode.TRAIN);
 	}
 
 	private static long usedHeap() throws InterruptedException {
@@ -339,7 +366,7 @@ public final class ScaleSweep {
 		ROWS.add(row);
 	}
 
-	private static double millisSince(long startNanos) {
+	static double millisSince(long startNanos) {
 		return (System.nanoTime() - startNanos) / 1E6;
 	}
 
