@@ -246,3 +246,12 @@ tasks.register("scaleSweep", JavaExec) {
 	maxHeapSize = "4g"
 	systemProperty("sweep", project.findProperty("sweep") ?: "default")
 }
+
+tasks.register("desyncChecks", JavaExec) {
+	group = "verification"
+	description = "Runs the headless two-client desync checks and writes build/benchmark/desync-checks.txt"
+	dependsOn("testClasses")
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = "org.mtr.core.benchmark.DesyncChecks"
+	maxHeapSize = "2g"
+}
