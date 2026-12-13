@@ -249,8 +249,15 @@ public class Simulator extends Data implements Utilities {
 			final long totalDifference = System.currentTimeMillis() - getCurrentMillis();
 			if (totalDifference > MILLIS_PER_SECOND) {
 				tick(MILLIS_PER_SECOND);
+			} else if (totalDifference < -MILLIS_PER_SECOND) {
+				// The simulation is well ahead of the wall clock (the clock was set back, or the save came from a machine whose clock ran ahead).
+				// Waiting for the clock to catch up would freeze every vehicle and lift for that long, so move the simulation clock to now instead.
+				Main.LOGGER.info("Simulation clock of {} was {} second(s) ahead of the wall clock; moved it back to now", dimension, -totalDifference / MILLIS_PER_SECOND);
+				setCurrentMillis(System.currentTimeMillis());
+				tick(0);
+				return ticks;
 			} else {
-				// If the clock was set back, don't tick with negative time; wait for the clock to catch up
+				// A small step back: don't tick with negative time; the clock catches up within a second
 				tick(Math.max(0, totalDifference));
 				return ticks;
 			}
