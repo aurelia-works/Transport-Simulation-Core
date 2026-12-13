@@ -10,10 +10,7 @@ import org.mtr.libraries.org.msgpack.core.*;
 
 import javax.annotation.Nullable;
 import java.io.InputStream;
-import java.nio.file.DirectoryNotEmptyException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
+import java.nio.file.*;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -22,6 +19,12 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 public class FileLoader<T extends SerializedDataBaseWithId> {
+
+	/**
+	 * Each file is written to a file of this name first, then moved over the real one, so a save cut off by a crash never leaves a half written file.
+	 * Saved file names are hex ids and dashes, so they never end with this.
+	 */
+	private static final String TEMPORARY_FILE_SUFFIX = ".tmp";
 
 	public final String key;
 	private final ObjectSet<T> dataSet;
@@ -55,10 +58,11 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 				if (Files.deleteIfExists(path.resolve(fileName))) {
 					filesDeleted++;
 				}
+				fileHashes.removeInt(fileName);
 			} catch (Exception e) {
-				Main.LOGGER.error("", e);
+				// Keep the hash, so the next save tries again; otherwise the removed object comes back when the world is loaded
+				Main.LOGGER.error("Couldn't delete [{}], will try again on the next save", path.resolve(fileName), e);
 			}
-			fileHashes.removeInt(fileName);
 		}
 
 		return new IntIntImmutablePair(filesWritten, filesDeleted);
@@ -73,6 +77,11 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 			pathStream.forEach(idFolder -> {
 				try (final Stream<Path> folderStream = Files.list(idFolder)) {
 					folderStream.forEach(idFile -> {
+						if (idFile.getFileName().toString().endsWith(TEMPORARY_FILE_SUFFIX)) {
+							// Left by a save that was cut off; the real file next to it is complete
+							deleteTemporaryFile(idFile);
+							return;
+						}
 						final String fileName = combineAsPath(idFolder, idFile);
 						if (threadedFileLoading) {
 							futureDataList.add(new ObjectObjectImmutablePair<>(fileName, executorService.submit(() -> readFile(getData, idFile))));
@@ -144,20 +153,48 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 				if (!fileHashes.containsKey(parentAndFileName) || hash != fileHashes.getInt(parentAndFileName)) {
 					createDirectory(path.resolve(parentFolderName));
 
-					// Write exactly the bytes that were hashed
-					try {
-						Files.write(path.resolve(parentAndFileName), bytes, StandardOpenOption.CREATE);
-					} catch (Exception e) {
-						Main.LOGGER.error("", e);
+					// Write exactly the bytes that were hashed. Record the hash only once the file is in place, so a failed write is tried again on the next save.
+					if (writeFile(path.resolve(parentAndFileName), bytes)) {
+						fileHashes.put(parentAndFileName, hash);
+						filesWritten++;
 					}
-
-					fileHashes.put(parentAndFileName, hash);
-					filesWritten++;
 				}
 			}
 		}
 
 		return filesWritten;
+	}
+
+	/**
+	 * Writes the bytes to a temporary file in the same folder, then moves it over the file, so the file holds either its old bytes or all of the new ones.
+	 * There is no {@code fsync}: a crash or a killed game keeps every file that was moved, as the system writes it out later. Only a power loss soon after a save can lose
+	 * that save, as before, and an {@code fsync} for each file would stall the server tick for every file written.
+	 *
+	 * @return whether the file now holds the bytes
+	 */
+	private static boolean writeFile(Path file, byte[] bytes) {
+		final Path temporaryFile = file.resolveSibling(file.getFileName() + TEMPORARY_FILE_SUFFIX);
+		try {
+			Files.write(temporaryFile, bytes);
+			try {
+				Files.move(temporaryFile, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+			} catch (AtomicMoveNotSupportedException e) {
+				Files.move(temporaryFile, file, StandardCopyOption.REPLACE_EXISTING);
+			}
+			return true;
+		} catch (Exception e) {
+			Main.LOGGER.error("Couldn't save [{}], will try again on the next save", file, e);
+			deleteTemporaryFile(temporaryFile);
+			return false;
+		}
+	}
+
+	private static void deleteTemporaryFile(Path temporaryFile) {
+		try {
+			Files.deleteIfExists(temporaryFile);
+		} catch (Exception e) {
+			Main.LOGGER.error("", e);
+		}
 	}
 
 	@Nullable
