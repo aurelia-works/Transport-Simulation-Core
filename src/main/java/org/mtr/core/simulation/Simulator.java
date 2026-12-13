@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.objects.*;
 import org.mtr.core.Main;
 import org.mtr.core.data.*;
 import org.mtr.core.directions.DirectionsFinder;
+import org.mtr.core.path.PathFindingBudget;
 import org.mtr.core.serializer.SerializedDataBase;
 import org.mtr.core.serializer.SerializedDataBaseWithId;
 import org.mtr.core.servlet.MessageQueue;
@@ -31,6 +32,10 @@ public class Simulator extends Data implements Utilities {
 	public final String dimension;
 	public final String[] dimensions;
 	public final DirectionsFinder directionsFinder = new DirectionsFinder(this);
+	/**
+	 * One path finding budget for all depots and sidings, reset every tick
+	 */
+	public final PathFindingBudget pathFindingBudget = new PathFindingBudget();
 
 	private final FileLoader<Station> fileLoaderStations;
 	private final FileLoader<Platform> fileLoaderPlatforms;
@@ -104,6 +109,7 @@ public class Simulator extends Data implements Utilities {
 	}
 
 	public void tick() {
+		pathFindingBudget.startTick();
 		final long totalDifference = System.currentTimeMillis() - getCurrentMillis();
 		if (totalDifference >= SIMULATION_DIFFERENCE_LOGGING_THRESHOLD) {
 			if (totalDifference > MILLIS_PER_HOUR) {

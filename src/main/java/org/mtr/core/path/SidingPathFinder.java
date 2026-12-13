@@ -4,12 +4,14 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import org.mtr.core.data.*;
+import org.mtr.core.simulation.Simulator;
 import org.mtr.core.tool.Angle;
 import org.mtr.core.tool.Utilities;
 import org.mtr.core.tool.Vector;
 
 import javax.annotation.Nullable;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 public final class SidingPathFinder<T extends AreaBase<T, U>, U extends SavedRailBase<U, T>, V extends AreaBase<V, W>, W extends SavedRailBase<W, V>> extends PathFinder<SidingPathFinder.PositionAndAngle> {
 
@@ -20,6 +22,8 @@ public final class SidingPathFinder<T extends AreaBase<T, U>, U extends SavedRai
 	private final Object2ObjectOpenHashMap<Position, Object2ObjectOpenHashMap<Position, Rail>> positionsToRail;
 	private final Object2ObjectOpenHashMap<Position, Rail> runwaysInbound;
 	private final ObjectOpenHashSet<Position> runwaysOutbound;
+	@Nullable
+	private final PathFindingBudget pathFindingBudget;
 
 	public static final int AIRPLANE_SPEED = 300;
 	private static final int MAX_AIRPLANE_TURN_ARC = 128;
@@ -30,6 +34,7 @@ public final class SidingPathFinder<T extends AreaBase<T, U>, U extends SavedRai
 		positionsToRail = data.positionsToRail;
 		runwaysInbound = data.runwaysInbound;
 		runwaysOutbound = data.runwaysOutbound;
+		pathFindingBudget = data instanceof Simulator ? ((Simulator) data).pathFindingBudget : null;
 		this.startSavedRail = startSavedRail;
 		this.endSavedRail = endSavedRail;
 		this.stopIndex = stopIndex;
@@ -121,7 +126,7 @@ public final class SidingPathFinder<T extends AreaBase<T, U>, U extends SavedRai
 
 	public static <T extends AreaBase<T, U>, U extends SavedRailBase<U, T>, V extends AreaBase<V, W>, W extends SavedRailBase<W, V>> void findPathTick(ObjectArrayList<PathData> path, ObjectArrayList<SidingPathFinder<T, U, V, W>> sidingPathFinders, long cruisingAltitude, Runnable callbackSuccess, BiConsumer<U, W> callbackFail) {
 		if (!sidingPathFinders.isEmpty()) {
-			Utilities.loopUntilTimeout(() -> {
+			loopWithinBudget(sidingPathFinders, () -> {
 				final SidingPathFinder<T, U, V, W> sidingPathFinder = sidingPathFinders.getFirst();
 				final ObjectArrayList<PathData> tempPath = sidingPathFinder.tick(cruisingAltitude);
 
@@ -145,8 +150,22 @@ public final class SidingPathFinder<T extends AreaBase<T, U>, U extends SavedRai
 				}
 
 				return null;
-			}, 5);
+			});
 		}
+	}
+
+	/**
+	 * Runs path finding steps for these finders until {@code action} returns a value or the simulator's path finding budget for this tick is used up.
+	 * Every depot and siding of a simulator shares one budget per tick (see {@link PathFindingBudget}).
+	 * Finders made without a {@link Simulator} keep the old limit of 5 ms per call.
+	 *
+	 * @return the first value {@code action} returns, or {@code null} if time ran out first
+	 */
+	@Nullable
+	public static <T> T loopWithinBudget(ObjectArrayList<? extends SidingPathFinder<?, ?, ?, ?>> sidingPathFinders, Supplier<T> action) {
+		final SidingPathFinder<?, ?, ?, ?> sidingPathFinder = sidingPathFinders.isEmpty() ? null : sidingPathFinders.getFirst();
+		final PathFindingBudget pathFindingBudget = sidingPathFinder == null ? null : sidingPathFinder.pathFindingBudget;
+		return pathFindingBudget == null ? Utilities.loopUntilTimeout(action, 5) : pathFindingBudget.loop(action);
 	}
 
 	public static void generatePathDataDistances(ObjectArrayList<PathData> path, double initialDistance) {
