@@ -20,6 +20,7 @@ import java.util.UUID;
 
 /**
  * Headless engine numbers for whole synthetic networks, run with {@code ./gradlew generateJavaSchemaClasses scaleSweep}.
+ * Add {@code -Psweep=big} for the Regional and Stress sizes.
  * Like {@link EngineBenchmark}, nothing passes or fails. The table is written to {@code build/benchmark/scale-sweep.txt}.
  * <p>
  * Each line is a closed loop: an eastbound track with one platform per station, a turn at the east end,
@@ -49,14 +50,20 @@ public final class ScaleSweep {
 		ROWS.add(String.format(Locale.ROOT, "Java %s (%s), %d processors, max heap %d MB, %s %s", System.getProperty("java.version"), System.getProperty("java.vendor"), Runtime.getRuntime().availableProcessors(), Runtime.getRuntime().maxMemory() / 1024 / 1024, System.getProperty("os.name"), System.getProperty("os.arch")));
 		ROWS.add(String.format(Locale.ROOT, ROW_FORMAT, "size", "graph", "stat", "value"));
 
-		// Size sweep: stations and trains grow together, as in the scan's sizes
-		sweep("Smoke", 2, 10, true);
-		sweep("Metropolitan", 10, 10, true);
-		sweep("Large metro", 20, 12.5, true);
+		if ("big".equals(System.getProperty("sweep"))) {
+			// The two biggest sizes from the scan, run on their own because they take longer
+			sweep("Regional", 50, 10, true);
+			sweep("Stress", 100, 10, true);
+		} else {
+			// Size sweep: stations and trains grow together, as in the scan's sizes
+			sweep("Smoke", 2, 10, true);
+			sweep("Metropolitan", 10, 10, true);
+			sweep("Large metro", 20, 12.5, true);
 
-		// Train sweep: the Metropolitan graph with fewer trains, so only the train count changes
-		sweep("Metro trains", 10, 3, false);
-		sweep("Metro trains", 10, 5, false);
+			// Train sweep: the Metropolitan graph with fewer trains, so only the train count changes
+			sweep("Metro trains", 10, 3, false);
+			sweep("Metro trains", 10, 5, false);
+		}
 
 		final String table = String.join(System.lineSeparator(), ROWS) + System.lineSeparator();
 		System.out.println();
@@ -94,7 +101,7 @@ public final class ScaleSweep {
 		double worstTick = 0;
 		int ticks = 0;
 		final long pathStart = System.nanoTime();
-		while (depots.stream().anyMatch(depot -> depot.getLastGeneratedStatus() == Depot.GeneratedStatus.NONE) && ticks < 20000) {
+		while (depots.stream().anyMatch(depot -> depot.getLastGeneratedStatus() == Depot.GeneratedStatus.NONE) && ticks < 100000) {
 			final long tickStart = System.nanoTime();
 			simulator.tick();
 			worstTick = Math.max(worstTick, millisSince(tickStart));

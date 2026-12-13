@@ -244,4 +244,5 @@ tasks.register("scaleSweep", JavaExec) {
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = "org.mtr.core.benchmark.ScaleSweep"
 	maxHeapSize = "4g"
+	systemProperty("sweep", project.findProperty("sweep") ?: "default")
 }
