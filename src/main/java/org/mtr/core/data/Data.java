@@ -8,6 +8,7 @@ import org.mtr.core.map.UpdateDynmap;
 import org.mtr.core.map.UpdateSquaremap;
 import org.mtr.core.serializer.SerializedDataBaseWithId;
 import org.mtr.core.simulation.Simulator;
+import org.mtr.core.tool.BulkArraySet;
 
 import java.util.Collection;
 import java.util.Comparator;
@@ -19,13 +20,14 @@ public abstract class Data {
 
 	private long currentMillis;
 
-	public final ObjectArraySet<Station> stations = new ObjectArraySet<>();
-	public final ObjectArraySet<Platform> platforms = new ObjectArraySet<>();
-	public final ObjectArraySet<Siding> sidings = new ObjectArraySet<>();
-	public final ObjectArraySet<Route> routes = new ObjectArraySet<>();
-	public final ObjectArraySet<Depot> depots = new ObjectArraySet<>();
-	public final ObjectArraySet<Lift> lifts = new ObjectArraySet<>();
-	public final ObjectArraySet<Rail> rails = new ObjectArraySet<>();
+	// BulkArraySet lets a world load add all saved objects at once (see FileLoader)
+	public final ObjectArraySet<Station> stations = new BulkArraySet<>();
+	public final ObjectArraySet<Platform> platforms = new BulkArraySet<>();
+	public final ObjectArraySet<Siding> sidings = new BulkArraySet<>();
+	public final ObjectArraySet<Route> routes = new BulkArraySet<>();
+	public final ObjectArraySet<Depot> depots = new BulkArraySet<>();
+	public final ObjectArraySet<Lift> lifts = new BulkArraySet<>();
+	public final ObjectArraySet<Rail> rails = new BulkArraySet<>();
 
 	public final Long2ObjectOpenHashMap<Station> stationIdMap = new Long2ObjectOpenHashMap<>();
 	public final Long2ObjectOpenHashMap<Platform> platformIdMap = new Long2ObjectOpenHashMap<>();
