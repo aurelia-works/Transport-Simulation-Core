@@ -236,3 +236,12 @@ tasks.register("benchmark", JavaExec) {
 	mainClass = "org.mtr.core.benchmark.EngineBenchmark"
 	maxHeapSize = "4g"
 }
+
+tasks.register("scaleSweep", JavaExec) {
+	group = "verification"
+	description = "Runs whole synthetic networks and writes build/benchmark/scale-sweep.txt"
+	dependsOn("testClasses")
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = "org.mtr.core.benchmark.ScaleSweep"
+	maxHeapSize = "4g"
+}
