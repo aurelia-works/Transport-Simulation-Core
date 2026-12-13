@@ -27,7 +27,7 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 	private final ObjectSet<T> dataSet;
 	private final Path path;
 	private final boolean threadedFileLoading;
-	private final Object2IntAVLTreeMap<String> fileHashes = new Object2IntAVLTreeMap<>();
+	private final Object2IntOpenHashMap<String> fileHashes = new Object2IntOpenHashMap<>();
 
 	public FileLoader(ObjectSet<T> dataSet, Function<MessagePackReader, T> getData, Path rootPath, String key, boolean threadedFileLoading) {
 		this.key = key;
@@ -45,23 +45,20 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 
 	public IntIntImmutablePair save(boolean useReducedHash) {
 		final ObjectArrayList<T> dirtyData = new ObjectArrayList<>(dataSet);
-		final ObjectImmutableList<ObjectArrayList<String>> checkFilesToDelete = createEmptyList256();
-		fileHashes.keySet().forEach(fileName -> checkFilesToDelete.get(getParentInt(fileName)).add(fileName));
+		final ObjectOpenHashSet<String> checkFilesToDelete = new ObjectOpenHashSet<>(fileHashes.keySet());
 
 		final int filesWritten = writeDirtyDataToFile(checkFilesToDelete, dirtyData, SerializedDataBaseWithId::getHexId, useReducedHash);
 		int filesDeleted = 0;
 
-		for (final ObjectArrayList<String> checkFilesToDeleteForParent : checkFilesToDelete) {
-			for (final String fileName : checkFilesToDeleteForParent) {
-				try {
-					if (Files.deleteIfExists(path.resolve(fileName))) {
-						filesDeleted++;
-					}
-				} catch (Exception e) {
-					Main.LOGGER.error("", e);
+		for (final String fileName : checkFilesToDelete) {
+			try {
+				if (Files.deleteIfExists(path.resolve(fileName))) {
+					filesDeleted++;
 				}
-				fileHashes.removeInt(fileName);
+			} catch (Exception e) {
+				Main.LOGGER.error("", e);
 			}
+			fileHashes.removeInt(fileName);
 		}
 
 		return new IntIntImmutablePair(filesWritten, filesDeleted);
@@ -123,22 +120,33 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 		}
 	}
 
-	private int writeDirtyDataToFile(ObjectImmutableList<ObjectArrayList<String>> checkFilesToDelete, ObjectArrayList<T> dirtyData, Function<T, String> getFileName, boolean useReducedHash) {
+	private int writeDirtyDataToFile(ObjectOpenHashSet<String> checkFilesToDelete, ObjectArrayList<T> dirtyData, Function<T, String> getFileName, boolean useReducedHash) {
 		int filesWritten = 0;
-		while (!dirtyData.isEmpty()) {
-			final T data = dirtyData.removeFirst();
-
+		// One packer for the whole save: a new packer allocates a fresh buffer for every object, which was most of the autosave's cost.
+		// It holds no file or other resource, so it is not closed.
+		final MessageBufferPacker messageBufferPacker = MessagePack.newDefaultBufferPacker();
+		for (final T data : dirtyData) {
 			if (data != null && data.isValid()) {
 				final String fileName = getFileName.apply(data);
 				final String parentFolderName = getParent(fileName);
 				final String parentAndFileName = combineAsPath(parentFolderName, fileName);
-				final int hash = getHash(data, useReducedHash);
+				// Never delete the file of an object that is still in the data set, even if it couldn't be serialized
+				checkFilesToDelete.remove(parentAndFileName);
+				final byte[] bytes = pack(messageBufferPacker, data, useReducedHash);
+
+				if (bytes == null) {
+					// Keep the file and its hash as they are, so the next save tries again
+					continue;
+				}
+
+				final int hash = Arrays.hashCode(bytes);
 
 				if (!fileHashes.containsKey(parentAndFileName) || hash != fileHashes.getInt(parentAndFileName)) {
 					createDirectory(path.resolve(parentFolderName));
 
-					try (final MessagePacker messagePacker = MessagePack.newDefaultPacker(Files.newOutputStream(path.resolve(parentAndFileName), StandardOpenOption.CREATE))) {
-						packMessage(messagePacker, data, useReducedHash);
+					// Write exactly the bytes that were hashed
+					try {
+						Files.write(path.resolve(parentAndFileName), bytes, StandardOpenOption.CREATE);
 					} catch (Exception e) {
 						Main.LOGGER.error("", e);
 					}
@@ -146,8 +154,6 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 					fileHashes.put(parentAndFileName, hash);
 					filesWritten++;
 				}
-
-				checkFilesToDelete.get(getParentInt(fileName)).remove(parentAndFileName);
 			}
 		}
 
@@ -176,40 +182,37 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 		return fileName.substring(Math.max(0, fileName.length() - 2));
 	}
 
-	private static int getParentInt(String fileName) {
-		try {
-			return Integer.parseInt(getParent(fileName), 16);
+	private static String combineAsPath(Path parentFolderPath, Path filePath) {
+		return combineAsPath(parentFolderPath.getFileName().toString(), filePath.getFileName().toString());
+	}
+
+	private static String combineAsPath(String parentFolderName, String fileName) {
+		return parentFolderName + "/" + fileName;
+	}
+
+	private static int getHash(SerializedDataBaseWithId data, boolean useReducedHash) {
+		try (final MessageBufferPacker messageBufferPacker = MessagePack.newDefaultBufferPacker()) {
+			final byte[] bytes = pack(messageBufferPacker, data, useReducedHash);
+			return bytes == null ? 0 : Arrays.hashCode(bytes);
 		} catch (Exception e) {
 			Main.LOGGER.error("", e);
 			return 0;
 		}
 	}
 
-	private static ObjectImmutableList<ObjectArrayList<String>> createEmptyList256() {
-		final ObjectArrayList<ObjectArrayList<String>> list = new ObjectArrayList<>();
-		for (int i = 0; i <= 0xFF; i++) {
-			list.add(new ObjectArrayList<>());
-		}
-		return new ObjectImmutableList<>(list);
-	}
-
-	private static String combineAsPath(Path parentFolderPath, Path filePath) {
-		return combineAsPath(parentFolderPath.getFileName().toString(), filePath.getFileName().toString());
-	}
-
-	private static String combineAsPath(String parentFolderName, String fileName) {
-		return String.format("%s/%s", parentFolderName, fileName);
-	}
-
-	private static int getHash(SerializedDataBaseWithId data, boolean useReducedHash) {
-		int hash = 0;
-		try (final MessageBufferPacker messageBufferPacker = MessagePack.newDefaultBufferPacker()) {
+	/**
+	 * Serializes one object into the packer, which is cleared first, and returns the bytes, or {@code null} if serializing failed.
+	 */
+	@Nullable
+	private static byte[] pack(MessageBufferPacker messageBufferPacker, SerializedDataBaseWithId data, boolean useReducedHash) {
+		try {
+			messageBufferPacker.clear();
 			packMessage(messageBufferPacker, data, useReducedHash);
-			hash = Arrays.hashCode(messageBufferPacker.toByteArray());
+			return messageBufferPacker.toByteArray();
 		} catch (Exception e) {
 			Main.LOGGER.error("", e);
+			return null;
 		}
-		return hash;
 	}
 
 	private static void packMessage(MessagePacker messagePacker, SerializedDataBaseWithId data, boolean useReducedHash) {
