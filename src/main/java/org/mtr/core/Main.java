@@ -109,6 +109,15 @@ public class Main {
 		}
 	}
 
+	/**
+	 * Skips the given time in every simulator without simulating it. Only for manual ticking; see {@link Simulator#skipTime(long)}.
+	 */
+	public void skipTime(long millis) {
+		for (final Simulator simulator : simulators) {
+			simulator.skipTime(millis);
+		}
+	}
+
 	public void save() {
 		simulators.forEach(Simulator::save);
 	}
