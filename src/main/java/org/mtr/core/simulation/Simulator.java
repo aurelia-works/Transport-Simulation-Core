@@ -250,7 +250,8 @@ public class Simulator extends Data implements Utilities {
 			if (totalDifference > MILLIS_PER_SECOND) {
 				tick(MILLIS_PER_SECOND);
 			} else {
-				tick(totalDifference);
+				// If the clock was set back, don't tick with negative time; wait for the clock to catch up
+				tick(Math.max(0, totalDifference));
 				return ticks;
 			}
 		}
