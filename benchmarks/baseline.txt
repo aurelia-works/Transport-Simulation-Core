@@ -1,0 +1,17 @@
+# Engine benchmark baseline: build/benchmark/results.txt from one run of org.mtr.core.benchmark.EngineBenchmark (commit 1dca394, branch atr).
+# Run: ./gradlew generateJavaSchemaClasses benchmark. Numbers are informational and never pass or fail.
+# Numbers depend on the machine, so only compare runs made on the same machine.
+Java 21.0.13.1 (Ubuntu), 4 processors, max heap 4096 MB, Linux
+benchmark                        | size                 | stat               |         ms
+world load                       | 10000 rails          | best of 5          |     564.44
+world load                       | 10000 rails          | mean of 5          |     625.10
+world load                       | 50000 rails          | best of 3          |   14311.20
+world load                       | 50000 rails          | mean of 3          |   18117.58
+autosave, 5 changed + 1 removed  | 10000 rails          | mean of 20         |      31.96
+autosave, 5 changed + 1 removed  | 10000 rails          | max of 20          |      45.75
+full save, nothing changed       | 9975 rails           | best of 3          |      30.25
+rail tick, 4 clients             | 10000 rails          | mean of 200        |       1.69
+rail tick, 4 clients             | 10000 rails          | max of 200         |       2.12
+path finding, generate all       | 64 sidings           | worst tick         |     377.81
+path finding, generate all       | 64 sidings           | 4 ticks total      |     402.00
+servlet response                 | -                    | not measured yet   |          -

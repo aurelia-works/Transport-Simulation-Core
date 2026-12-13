@@ -226,3 +226,13 @@ tasks.register("atrJar", Jar) {
 		attributes("Main-Class": "org.mtr.core.Main")
 	}
 }
+
+// Engine benchmarks: informational numbers that never pass or fail, and not part of "test". See README.md.
+tasks.register("benchmark", JavaExec) {
+	group = "verification"
+	description = "Runs the headless engine benchmarks and writes build/benchmark/results.txt"
+	dependsOn("testClasses")
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = "org.mtr.core.benchmark.EngineBenchmark"
+	maxHeapSize = "4g"
+}
