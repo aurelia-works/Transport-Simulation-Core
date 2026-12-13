@@ -124,6 +124,22 @@ public class Simulator extends Data implements Utilities {
 		}
 	}
 
+	/**
+	 * Moves the simulation clock forward without simulating, so vehicles and lifts stay where they are and the in-game time does not jump.
+	 * Use it after the game was paused (for example a paused single player world) instead of letting {@link #tick()} catch up on the whole pause.
+	 * Call it from the thread that ticks this simulator. The clock never moves past the current time.
+	 *
+	 * @param millis the number of milliseconds to skip; zero or less does nothing
+	 */
+	public void skipTime(long millis) {
+		final long skipMillis = Math.min(millis, System.currentTimeMillis() - getCurrentMillis());
+		if (skipMillis > 0) {
+			lastMillis += skipMillis;
+			setCurrentMillis(getCurrentMillis() + skipMillis);
+			lastSetGameMillisMidnight += skipMillis;
+		}
+	}
+
 	public void save() {
 		autoSave = true;
 	}
