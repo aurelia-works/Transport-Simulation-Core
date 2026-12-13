@@ -15,6 +15,7 @@ public class BulkArraySet<K> extends ObjectArraySet<K> {
 
 	/**
 	 * Adds every item to the set, in order. Each item must be a different object that is not in the set yet, such as objects just read from files.
+	 * This is not checked: a repeated item would be stored twice, so only pass objects the caller has just created.
 	 * Any other set gets the items through {@link ObjectSet#addAll}, which checks each one.
 	 */
 	public static <K> void addAllNew(ObjectSet<K> set, ObjectList<K> items) {
