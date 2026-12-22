@@ -6,6 +6,7 @@ import org.mtr.core.Main;
 import org.mtr.core.serializer.MessagePackReader;
 import org.mtr.core.serializer.MessagePackWriter;
 import org.mtr.core.serializer.SerializedDataBaseWithId;
+import org.mtr.core.tool.BulkArraySet;
 import org.mtr.libraries.org.msgpack.core.*;
 
 import javax.annotation.Nullable;
@@ -72,6 +73,8 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 		// File names are unique, so a list keeps the order without an array map's linear lookup on every put
 		final ObjectArrayList<ObjectObjectImmutablePair<String, Future<T>>> futureDataList = new ObjectArrayList<>();
 		final ExecutorService executorService = Executors.newCachedThreadPool();
+		// Objects read from files, added to the data set all at once at the end (see BulkArraySet)
+		final ObjectArrayList<T> loadedData = new ObjectArrayList<>();
 
 		try (final Stream<Path> pathStream = Files.list(path)) {
 			pathStream.forEach(idFolder -> {
@@ -86,7 +89,7 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 						if (threadedFileLoading) {
 							futureDataList.add(new ObjectObjectImmutablePair<>(fileName, executorService.submit(() -> readFile(getData, idFile))));
 						} else {
-							processFile(fileName, readFile(getData, idFile));
+							processFile(loadedData, fileName, readFile(getData, idFile));
 						}
 					});
 				} catch (Exception e) {
@@ -107,18 +110,20 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 
 		futureDataList.forEach(fileNameAndFutureData -> {
 			try {
-				processFile(fileNameAndFutureData.left(), fileNameAndFutureData.right().get());
+				processFile(loadedData, fileNameAndFutureData.left(), fileNameAndFutureData.right().get());
 			} catch (Exception e) {
 				Main.LOGGER.error("", e);
 			}
 		});
+
+		BulkArraySet.addAllNew(dataSet, loadedData);
 	}
 
-	private void processFile(String fileName, @Nullable T data) {
+	private void processFile(ObjectArrayList<T> loadedData, String fileName, @Nullable T data) {
 		try {
 			if (data != null) {
 				if (data.isValid()) {
-					dataSet.add(data);
+					loadedData.add(data);
 				} else {
 					Main.LOGGER.warn("Skipping invalid data: {}", data);
 				}
