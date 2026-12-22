@@ -9,6 +9,7 @@ import org.mtr.core.tool.Angle;
 
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -104,6 +105,62 @@ public class SaveFailureTests {
 		} finally {
 			deleteDirectory(root);
 			deleteDirectory(otherRoot);
+		}
+	}
+
+	/**
+	 * Windows refuses to replace a file that another program (a backup, a virus scanner) is reading, but still lets it be written.
+	 * The last save when the world closes has no next save to try again, so the edit must be saved while the file is being read.
+	 */
+	@Test
+	public void editIsSavedWhileTheFileIsBeingRead() throws IOException {
+		final Path root = Files.createTempDirectory("tsc-save-failure-read");
+		try {
+			final ObjectArraySet<Rail> rails = new ObjectArraySet<>();
+			final FileLoader<Rail> fileLoader = new FileLoader<>(rails, Rail::new, root, KEY, false);
+			rails.add(rail("a much longer original style"));
+			fileLoader.save(true);
+
+			try (final FileInputStream ignored = new FileInputStream(file(root, rails.iterator().next()).toFile())) {
+				rails.clear();
+				rails.add(rail("edited"));
+				fileLoader.save(true);
+			}
+
+			Assertions.assertEquals("edited", loadOnlyRail(root).getStyles().get(0), "The edit should be saved while another program reads the file");
+		} finally {
+			deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Engines from before the temporary files read every file in the id folders, so after going back to one, a temporary file left there by a crash would be
+	 * loaded as a second, possibly cut off, object. A file directly in the data folder is removed by them without being read.
+	 */
+	@Test
+	public void temporaryFileIsNotInAnIdFolder() throws IOException {
+		final Path root = Files.createTempDirectory("tsc-save-failure-folder");
+		try {
+			final ObjectArraySet<Rail> rails = new ObjectArraySet<>();
+			rails.add(rail("original"));
+			final String hexId = rails.iterator().next().getHexId();
+			final Path dataFolder = root.resolve(KEY);
+			final Path temporaryFile = dataFolder.resolve(hexId + ".tmp");
+			final FileLoader<Rail> fileLoader = new FileLoader<>(rails, Rail::new, root, KEY, false);
+
+			// A directory in the way of the temporary file makes the write fail, which shows where that file goes
+			Files.createDirectory(temporaryFile);
+			fileLoader.save(true);
+			Assertions.assertFalse(Files.exists(dataFolder.resolve(hexId.substring(hexId.length() - 2)).resolve(hexId)), "The temporary file should be written directly in the data folder");
+			Files.deleteIfExists(temporaryFile);
+			fileLoader.save(true);
+
+			// Left by a crash
+			Files.write(temporaryFile, new byte[]{1});
+			Assertions.assertEquals("original", loadOnlyRail(root).getStyles().get(0));
+			Assertions.assertFalse(Files.exists(temporaryFile), "The temporary file should be removed on load");
+		} finally {
+			deleteDirectory(root);
 		}
 	}
 

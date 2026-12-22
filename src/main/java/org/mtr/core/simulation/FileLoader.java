@@ -23,6 +23,7 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 
 	/**
 	 * Each file is written to a file of this name first, then moved over the real one, so a save cut off by a crash never leaves a half written file.
+	 * It goes directly in the data folder, not in an id folder: older engines load every file in the id folders, but remove one here without reading it.
 	 * Saved file names are hex ids and dashes, so they never end with this.
 	 */
 	private static final String TEMPORARY_FILE_SUFFIX = ".tmp";
@@ -78,10 +79,16 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 
 		try (final Stream<Path> pathStream = Files.list(path)) {
 			pathStream.forEach(idFolder -> {
+				if (idFolder.getFileName().toString().endsWith(TEMPORARY_FILE_SUFFIX)) {
+					// Left by a save that was cut off; the real file is complete
+					deleteTemporaryFile(idFolder);
+					return;
+				}
+
 				try (final Stream<Path> folderStream = Files.list(idFolder)) {
 					folderStream.forEach(idFile -> {
 						if (idFile.getFileName().toString().endsWith(TEMPORARY_FILE_SUFFIX)) {
-							// Left by a save that was cut off; the real file next to it is complete
+							// Left by a save that was cut off, from when temporary files were next to the real ones
 							deleteTemporaryFile(idFile);
 							return;
 						}
@@ -171,20 +178,25 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 	}
 
 	/**
-	 * Writes the bytes to a temporary file in the same folder, then moves it over the file, so the file holds either its old bytes or all of the new ones.
+	 * Writes the bytes to a temporary file, then moves it over the file, so the file holds either its old bytes or all of the new ones.
+	 * Windows refuses the move while another program (a backup, a virus scanner) is reading the file. Then the bytes are written into the file itself, or the last
+	 * save when the world closes would lose the edit.
 	 * There is no {@code fsync}: a crash or a killed game keeps every file that was moved, as the system writes it out later. Only a power loss soon after a save can lose
 	 * that save, as before, and an {@code fsync} for each file would stall the server tick for every file written.
 	 *
 	 * @return whether the file now holds the bytes
 	 */
-	private static boolean writeFile(Path file, byte[] bytes) {
-		final Path temporaryFile = file.resolveSibling(file.getFileName() + TEMPORARY_FILE_SUFFIX);
+	private boolean writeFile(Path file, byte[] bytes) {
+		final Path temporaryFile = path.resolve(file.getFileName() + TEMPORARY_FILE_SUFFIX);
 		try {
 			Files.write(temporaryFile, bytes);
 			try {
 				Files.move(temporaryFile, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 			} catch (AtomicMoveNotSupportedException e) {
 				Files.move(temporaryFile, file, StandardCopyOption.REPLACE_EXISTING);
+			} catch (AccessDeniedException e) {
+				Files.write(file, bytes);
+				deleteTemporaryFile(temporaryFile);
 			}
 			return true;
 		} catch (Exception e) {
