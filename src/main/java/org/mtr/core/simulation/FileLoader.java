@@ -174,7 +174,7 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 
 	/**
 	 * Writes the bytes to a temporary file, then moves it over the file, so the file holds either its old bytes or all of the new ones.
-	 * Windows refuses the move while another program (a backup, a virus scanner) is reading the file. Then the bytes are written into the file itself, or the last
+	 * Windows refuses the move while another program (a backup, a virus scanner) is reading either file. Then the bytes are written into the file itself, or the last
 	 * save when the world closes would lose the edit.
 	 * There is no {@code fsync}: a crash or a killed game keeps every file that was moved, as the system writes it out later. Only a power loss soon after a save can lose
 	 * that save, as before, and an {@code fsync} for each file would stall the server tick for every file written.
@@ -189,7 +189,7 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 				Files.move(temporaryFile, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 			} catch (AtomicMoveNotSupportedException e) {
 				Files.move(temporaryFile, file, StandardCopyOption.REPLACE_EXISTING);
-			} catch (AccessDeniedException e) {
+			} catch (FileSystemException e) {
 				Files.write(file, bytes);
 				deleteTemporaryFile(temporaryFile);
 			}
