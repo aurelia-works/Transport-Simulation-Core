@@ -24,7 +24,7 @@ public final class LateVehicleDwellTests implements Utilities {
 	@Test
 	public void lateTrainLeavesThePlatform(@TempDir Path directory) {
 		for (int minutesLate = 0; minutesLate <= 20; minutesLate++) {
-			final long stopMillis = longestStop(directory.resolve(String.valueOf(minutesLate)), minutesLate * 60 * MILLIS_PER_SECOND);
+			final long stopMillis = longestStop(directory.resolve(String.valueOf(minutesLate)), minutesLate * 60 * MILLIS_PER_SECOND).longestStop;
 			// Almost a whole timetable late looks the same as a little early for the next departure, so up to two minutes of waiting is fine
 			Assertions.assertTrue(stopMillis <= DWELL_MILLIS + 2 * 60 * MILLIS_PER_SECOND, String.format("%s minutes late: stood still for %s seconds", minutesLate, stopMillis / MILLIS_PER_SECOND));
 		}
@@ -32,14 +32,24 @@ public final class LateVehicleDwellTests implements Utilities {
 
 	@Test
 	public void earlyTrainStillWaits(@TempDir Path directory) {
-		final long stopMillis = longestStop(directory, -60 * MILLIS_PER_SECOND);
+		final long stopMillis = longestStop(directory, -60 * MILLIS_PER_SECOND).longestStop;
 		Assertions.assertTrue(stopMillis >= 60 * MILLIS_PER_SECOND, String.format("one minute early: stood still for only %s seconds", stopMillis / MILLIS_PER_SECOND));
+	}
+
+	@Test
+	public void veryEarlyTrainKeepsItsStopsAndTheSpeedLimit(@TempDir Path directory) {
+		final Run run = longestStop(directory, -3 * 60 * MILLIS_PER_SECOND);
+		Assertions.assertTrue(run.longestStop >= DWELL_MILLIS * 8 / 10 && run.longestStop <= DWELL_MILLIS + 2 * 60 * MILLIS_PER_SECOND, String.format("three minutes early: stood still for %s seconds", run.longestStop / MILLIS_PER_SECOND));
+		Assertions.assertTrue(run.topSpeed <= Utilities.kilometersPerHourToMetersPerMillisecond(80) + 0.0001, String.format("three minutes early: ran at %s m/s", run.topSpeed * MILLIS_PER_SECOND));
+	}
+
+	private record Run(long longestStop, double topSpeed) {
 	}
 
 	/**
 	 * Runs one train past three platforms after the clock jumped ahead while it was on its way, as it does after a paused single player game.
 	 */
-	private static long longestStop(Path directory, long lateMillis) {
+	private static Run longestStop(Path directory, long lateMillis) {
 		final Simulator simulator = new Simulator("test", new String[]{"test"}, directory, false);
 		simulator.tick();
 		final Siding siding = createLine(simulator);
@@ -50,6 +60,7 @@ public final class LateVehicleDwellTests implements Utilities {
 		vehicle.startUp(0, now);
 		long stopped = 0;
 		long longestStop = 0;
+		double topSpeed = 0;
 		boolean madeLate = false;
 
 		for (long elapsed = 0; elapsed < 45 * 60 * MILLIS_PER_SECOND && vehicle.getIsOnRoute(); elapsed += STEP_MILLIS) {
@@ -62,10 +73,11 @@ public final class LateVehicleDwellTests implements Utilities {
 			vehicle.simulate(STEP_MILLIS, null, null);
 			stopped = speed(vehicle) == 0 ? stopped + STEP_MILLIS : 0;
 			longestStop = Math.max(longestStop, stopped);
+			topSpeed = Math.max(topSpeed, speed(vehicle));
 		}
 
 		Assertions.assertFalse(vehicle.getIsOnRoute(), "the train should finish its route");
-		return longestStop;
+		return new Run(longestStop, topSpeed);
 	}
 
 	private static Siding createLine(Simulator simulator) {

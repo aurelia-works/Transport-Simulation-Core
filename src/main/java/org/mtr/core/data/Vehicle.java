@@ -660,7 +660,7 @@ public class Vehicle extends VehicleSchema implements Utilities {
 
 	/**
 	 * The timetable repeats, so a train that is far behind one departure could also be called early for the next one.
-	 * A train only gets early by a little, so anything beyond {@link #MAX_EARLY_MILLIS} means that it is late. Otherwise it would wait at the platform until the timetable comes round again.
+	 * Beyond {@link #MAX_EARLY_MILLIS} the two cannot be told apart, so the train runs as if on time: waiting could hold it at the platform until the timetable comes round again, and hurrying would be wrong for a train that is early.
 	 */
 	private void updateDeviation() {
 		if (transportMode.continuousMovement || siding == null) {
@@ -669,7 +669,7 @@ public class Vehicle extends VehicleSchema implements Utilities {
 			final long repeatInterval = siding.getRepeatInterval(MILLIS_PER_DAY);
 			deviation = Utilities.circularDifference(data.getCurrentMillis() - sidingDepartureTime, getTimeAlongRoute(railProgress), repeatInterval);
 			if (deviation < -MAX_EARLY_MILLIS) {
-				deviation += repeatInterval;
+				deviation = 0;
 			}
 		}
 	}
