@@ -46,6 +46,7 @@ public class Vehicle extends VehicleSchema implements Utilities {
 	public static final int POWER_LEVEL_RATIO = 5;
 	public static final int DOOR_MOVE_TIME = 3200;
 	private static final int DOOR_DELAY = 1000;
+	private static final long MAX_EARLY_MILLIS = 2 * 60 * 1000;
 
 	public Vehicle(VehicleExtraData vehicleExtraData, @Nullable Siding siding, TransportMode transportMode, Data data) {
 		super(transportMode, data);
@@ -657,8 +658,20 @@ public class Vehicle extends VehicleSchema implements Utilities {
 		return siding == null ? 0 : (long) Math.floor(siding.getTimeAlongRoute(checkRailProgress - (speed == 0 ? 1 : 0)) + elapsedDwellTime);
 	}
 
+	/**
+	 * The timetable repeats, so a train that is far behind one departure could also be called early for the next one.
+	 * Beyond {@link #MAX_EARLY_MILLIS} the two cannot be told apart, so the train runs as if on time: waiting could hold it at the platform until the timetable comes round again, and hurrying would be wrong for a train that is early.
+	 */
 	private void updateDeviation() {
-		deviation = transportMode.continuousMovement || siding == null ? 0 : Utilities.circularDifference(data.getCurrentMillis() - sidingDepartureTime, getTimeAlongRoute(railProgress), siding.getRepeatInterval(MILLIS_PER_DAY));
+		if (transportMode.continuousMovement || siding == null) {
+			deviation = 0;
+		} else {
+			final long repeatInterval = siding.getRepeatInterval(MILLIS_PER_DAY);
+			deviation = Utilities.circularDifference(data.getCurrentMillis() - sidingDepartureTime, getTimeAlongRoute(railProgress), repeatInterval);
+			if (deviation < -MAX_EARLY_MILLIS) {
+				deviation = 0;
+			}
+		}
 	}
 
 	@Nullable
