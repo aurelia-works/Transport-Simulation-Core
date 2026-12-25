@@ -72,7 +72,13 @@ public final class SidingPathFinder<T extends AreaBase<T, U>, U extends SavedRai
 
 		if (connectionDetailsList == null) {
 			return null;
-		} else if (connectionDetailsList.isEmpty()) {
+		}
+
+		if (connectionDetailsList.size() < 2) {
+			addJoinedRails(connectionDetailsList);
+		}
+
+		if (connectionDetailsList.isEmpty()) {
 			return new ObjectArrayList<>();
 		} else {
 			padConnectionDetailsList(connectionDetailsList, startSavedRail, false);
@@ -197,6 +203,26 @@ public final class SidingPathFinder<T extends AreaBase<T, U>, U extends SavedRai
 			});
 		} else if (connectionDetailsList.size() > 1 && !savedRail.containsPos(Utilities.getElement(connectionDetailsList, isEnd ? -2 : 1).node.position)) {
 			connectionDetailsList.add(isEnd ? connectionDetailsList.size() : 0, new ConnectionDetails<>(new PositionAndAngle(savedRail.getOtherPosition(lastPosition), null), 0, 0, 0));
+		}
+	}
+
+	/**
+	 * When the start and the end are joined straight to each other, the path between their nodes has no rail, or just the start's own.
+	 * The path is then those two rails, if a train can go on from one to the other without turning round.
+	 */
+	private void addJoinedRails(ObjectArrayList<ConnectionDetails<PositionAndAngle>> connectionDetailsList) {
+		final Position joint = endSavedRail.getRandomPosition();
+		if (startSavedRail.containsPos(joint)) {
+			final Position start = startSavedRail.getOtherPosition(joint);
+			final Position end = endSavedRail.getOtherPosition(joint);
+			final Rail startRail = Data.tryGet(positionsToRail, start, joint);
+			final Rail endRail = Data.tryGet(positionsToRail, joint, end);
+			if (startRail != null && endRail != null && !start.equals(end) && (startRail.getStartAngle(joint).getOpposite() == endRail.getStartAngle(joint) || endRail.canTurnBack())) {
+				connectionDetailsList.clear();
+				connectionDetailsList.add(new ConnectionDetails<>(new PositionAndAngle(start, null), 0, 0, 0));
+				connectionDetailsList.add(new ConnectionDetails<>(new PositionAndAngle(joint, null), 0, 0, 0));
+				connectionDetailsList.add(new ConnectionDetails<>(new PositionAndAngle(end, null), 0, 0, 0));
+			}
 		}
 	}
 
