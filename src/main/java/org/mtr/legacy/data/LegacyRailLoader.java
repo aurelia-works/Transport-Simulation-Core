@@ -9,6 +9,7 @@ import org.mtr.core.data.SignalModification;
 import org.mtr.core.data.TransportMode;
 import org.mtr.core.simulation.FileLoader;
 import org.mtr.core.tool.Angle;
+import org.mtr.core.tool.BulkArraySet;
 
 import java.nio.file.Path;
 import java.util.UUID;
@@ -16,8 +17,8 @@ import java.util.UUID;
 public final class LegacyRailLoader {
 
 	public static void load(Path savePath, ObjectArraySet<Rail> rails, boolean threadedFileLoading) {
-		final ObjectArraySet<LegacyRailNode> legacyRailNodes = new ObjectArraySet<>();
-		final ObjectArraySet<LegacySignalBlock> legacySignalBlocks = new ObjectArraySet<>();
+		final ObjectArraySet<LegacyRailNode> legacyRailNodes = new BulkArraySet<>();
+		final ObjectArraySet<LegacySignalBlock> legacySignalBlocks = new BulkArraySet<>();
 		new FileLoader<>(legacyRailNodes, LegacyRailNode::new, savePath, "rails", threadedFileLoading);
 		new FileLoader<>(legacySignalBlocks, LegacySignalBlock::new, savePath, "signal-blocks", threadedFileLoading);
 

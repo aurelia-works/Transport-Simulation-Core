@@ -171,7 +171,8 @@ public final class MessagePackReader extends ReaderBase {
 	}
 
 	private static double getDouble(Value value) {
-		return value.asFloatValue().toDouble();
+		// Whole numbers can be stored as integers, as JSON does
+		return value.asNumberValue().toDouble();
 	}
 
 	private static String getString(Value value) {
