@@ -11,8 +11,11 @@ import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Comparator;
 import java.util.stream.Stream;
 
@@ -128,6 +131,35 @@ public class SaveFailureTests {
 			}
 
 			Assertions.assertEquals("edited", loadOnlyRail(root).getStyles().get(0), "The edit should be saved while another program reads the file");
+		} finally {
+			deleteDirectory(root);
+		}
+	}
+
+	/**
+	 * Windows refuses both the move and the write while another program has locked the file's bytes. The save fails, but must not empty the file:
+	 * if the game closes now, or the edit is undone, nothing writes the object again. (Other systems don't enforce the lock, so there the edit is saved.)
+	 */
+	@Test
+	public void failedWriteKeepsTheOldFile() throws IOException {
+		final Path root = Files.createTempDirectory("tsc-save-failure-lock");
+		try {
+			final ObjectArraySet<Rail> rails = new ObjectArraySet<>();
+			final FileLoader<Rail> fileLoader = new FileLoader<>(rails, Rail::new, root, KEY, false);
+			rails.add(rail("original"));
+			fileLoader.save(true);
+			final Path file = file(root, rails.iterator().next());
+
+			try (final FileChannel fileChannel = FileChannel.open(file, StandardOpenOption.READ, StandardOpenOption.WRITE); final FileLock ignored = fileChannel.lock()) {
+				rails.clear();
+				rails.add(rail("edited"));
+				fileLoader.save(true);
+			}
+
+			Assertions.assertTrue(Files.size(file) > 0, "A failed save must not empty the file");
+			loadOnlyRail(root);
+			fileLoader.save(true);
+			Assertions.assertEquals("edited", loadOnlyRail(root).getStyles().get(0), "The edit should be saved once the lock is gone");
 		} finally {
 			deleteDirectory(root);
 		}

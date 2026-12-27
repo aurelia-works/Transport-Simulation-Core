@@ -10,7 +10,10 @@ import org.mtr.core.tool.BulkArraySet;
 import org.mtr.libraries.org.msgpack.core.*;
 
 import javax.annotation.Nullable;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.file.*;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
@@ -195,7 +198,7 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 			} catch (AtomicMoveNotSupportedException e) {
 				Files.move(temporaryFile, file, StandardCopyOption.REPLACE_EXISTING);
 			} catch (FileSystemException e) {
-				Files.write(file, bytes);
+				overwriteFile(file, bytes);
 				deleteTemporaryFile(temporaryFile);
 			}
 			return true;
@@ -203,6 +206,40 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 			Main.LOGGER.error("Couldn't save [{}], will try again on the next save", file, e);
 			deleteTemporaryFile(temporaryFile);
 			return false;
+		}
+	}
+
+	/**
+	 * Writes the bytes into the file itself. If that fails (another program locked the file, the disk is full), the file keeps or gets back its old bytes.
+	 */
+	private static void overwriteFile(Path file, byte[] bytes) throws IOException {
+		final byte[] oldBytes = Files.exists(file) ? Files.readAllBytes(file) : null;
+		try {
+			writeInPlace(file, bytes);
+		} catch (IOException e) {
+			try {
+				if (oldBytes == null) {
+					Files.deleteIfExists(file);
+				} else {
+					writeInPlace(file, oldBytes);
+				}
+			} catch (IOException restoreException) {
+				e.addSuppressed(restoreException);
+			}
+			throw e;
+		}
+	}
+
+	/**
+	 * The file is never emptied first, unlike {@link Files#write}: that would lose the object if the write then fails. Readers ignore bytes after the object.
+	 */
+	private static void writeInPlace(Path file, byte[] bytes) throws IOException {
+		try (final SeekableByteChannel channel = Files.newByteChannel(file, StandardOpenOption.WRITE, StandardOpenOption.CREATE)) {
+			final ByteBuffer byteBuffer = ByteBuffer.wrap(bytes);
+			while (byteBuffer.hasRemaining()) {
+				channel.write(byteBuffer);
+			}
+			channel.truncate(bytes.length);
 		}
 	}
 
