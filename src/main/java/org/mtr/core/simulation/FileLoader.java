@@ -15,7 +15,6 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.file.*;
-import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -35,7 +34,7 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 	private final ObjectSet<T> dataSet;
 	private final Path path;
 	private final boolean threadedFileLoading;
-	private final Object2IntOpenHashMap<String> fileHashes = new Object2IntOpenHashMap<>();
+	private final Object2LongOpenHashMap<String> fileHashes = new Object2LongOpenHashMap<>();
 
 	public FileLoader(ObjectSet<T> dataSet, Function<MessagePackReader, T> getData, Path rootPath, String key, boolean threadedFileLoading) {
 		this.key = key;
@@ -63,7 +62,7 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 				if (Files.deleteIfExists(path.resolve(fileName))) {
 					filesDeleted++;
 				}
-				fileHashes.removeInt(fileName);
+				fileHashes.removeLong(fileName);
 			} catch (Exception e) {
 				// Keep the hash, so the next save tries again; otherwise the removed object comes back when the world is loaded
 				Main.LOGGER.error("Couldn't delete [{}], will try again on the next save", path.resolve(fileName), e);
@@ -163,9 +162,9 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 					continue;
 				}
 
-				final int hash = Arrays.hashCode(bytes);
+				final long hash = hash(bytes);
 
-				if (!fileHashes.containsKey(parentAndFileName) || hash != fileHashes.getInt(parentAndFileName)) {
+				if (!fileHashes.containsKey(parentAndFileName) || hash != fileHashes.getLong(parentAndFileName)) {
 					createDirectory(path.resolve(parentFolderName));
 
 					// Write exactly the bytes that were hashed. Record the hash only once the file is in place, so a failed write is tried again on the next save.
@@ -281,10 +280,21 @@ public class FileLoader<T extends SerializedDataBaseWithId> {
 		return parentFolderName + "/" + fileName;
 	}
 
-	private static int getHash(SerializedDataBaseWithId data, boolean useReducedHash) {
+	/**
+	 * 64-bit FNV-1a. An edit whose hash equals the saved one is never written, and {@link java.util.Arrays#hashCode(byte[])} is the same for "Platform 1a" and "Platform 2B".
+	 */
+	private static long hash(byte[] bytes) {
+		long hash = 0xCBF29CE484222325L;
+		for (final byte value : bytes) {
+			hash = (hash ^ (value & 0xFF)) * 0x100000001B3L;
+		}
+		return hash;
+	}
+
+	private static long getHash(SerializedDataBaseWithId data, boolean useReducedHash) {
 		try (final MessageBufferPacker messageBufferPacker = MessagePack.newDefaultBufferPacker()) {
 			final byte[] bytes = pack(messageBufferPacker, data, useReducedHash);
-			return bytes == null ? 0 : Arrays.hashCode(bytes);
+			return bytes == null ? 0 : hash(bytes);
 		} catch (Exception e) {
 			Main.LOGGER.error("", e);
 			return 0;

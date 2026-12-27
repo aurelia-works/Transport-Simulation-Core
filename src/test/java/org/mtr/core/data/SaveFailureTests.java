@@ -55,6 +55,28 @@ public class SaveFailureTests {
 	}
 
 	/**
+	 * The change check compares hashes. These pairs have the same 32-bit {@code Arrays.hashCode}, so the edit was never saved, not even when the world closed.
+	 */
+	@Test
+	public void editsWithTheSameJavaHashAreSaved() throws IOException {
+		for (final String[] edit : new String[][]{{"Aa", "BB"}, {"Platform 1a", "Platform 2B"}}) {
+			final Path root = Files.createTempDirectory("tsc-save-hash");
+			try {
+				final ObjectArraySet<Rail> rails = new ObjectArraySet<>();
+				final FileLoader<Rail> fileLoader = new FileLoader<>(rails, Rail::new, root, KEY, false);
+				rails.add(rail(edit[0]));
+				fileLoader.save(true);
+				rails.clear();
+				rails.add(rail(edit[1]));
+				fileLoader.save(true);
+				Assertions.assertEquals(edit[1], loadOnlyRail(root).getStyles().get(0));
+			} finally {
+				deleteDirectory(root);
+			}
+		}
+	}
+
+	/**
 	 * A failed delete must be tried again on the next save, or the removed object comes back when the world is loaded.
 	 */
 	@Test
