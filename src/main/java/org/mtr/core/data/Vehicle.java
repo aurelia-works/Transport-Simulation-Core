@@ -96,6 +96,86 @@ public class Vehicle extends VehicleSchema implements Utilities {
 		writeVehiclePositions(Utilities.getIndexFromConditionalList(vehicleExtraData.immutablePath, railProgress), vehiclePositions);
 	}
 
+	/**
+	 * Whether this vehicle and one that holds track already would keep each other from moving: they stand on the same track, this one is in a signal
+	 * block of the other, or one of them is in a signal block and the other stands where it has to go when it leaves that.
+	 */
+	public boolean isOnHeldTrack(Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> occupied, Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> needed) {
+		if (!getIsOnRoute() || transportMode.continuousMovement) {
+			return false;
+		}
+
+		final double rear = railProgress - vehicleExtraData.getTotalVehicleLength();
+		for (final PathData pathData : vehicleExtraData.immutablePath) {
+			if (isOn(pathData, rear, railProgress) && (isHeld(occupied, pathData, rear, railProgress) || isHeld(needed, pathData, rear, railProgress) || pathData.isSignalBlocked(id, Rail.BlockReservation.DO_NOT_RESERVE))) {
+				return true;
+			}
+			if (isHeld(occupied, pathData, railProgress, getNeededProgress())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Adds the track under this vehicle to {@code occupied}, and the track it needs to get out of its signal block to {@code needed}.
+	 */
+	public void holdTrack(Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> occupied, Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> needed) {
+		initVehiclePositions(occupied);
+		if (getIsOnRoute() && !transportMode.continuousMovement) {
+			final double neededProgress = getNeededProgress();
+			for (final PathData pathData : vehicleExtraData.immutablePath) {
+				if (isOn(pathData, railProgress, neededProgress)) {
+					final DoubleDoubleImmutablePair bounds = getBlockedBounds(pathData, railProgress, neededProgress);
+					VehiclePosition.addSegment(needed, pathData, bounds.leftDouble(), bounds.rightDouble(), id);
+				}
+			}
+		}
+	}
+
+	/**
+	 * How far this vehicle has to get to leave the signal block it is in: one vehicle length past the end, the same as {@link #checkAndBlockSignal}
+	 * asks for before a vehicle may enter. Without a signal block, the front of the vehicle.
+	 */
+	private double getNeededProgress() {
+		final double rear = railProgress - vehicleExtraData.getTotalVehicleLength();
+		final IntAVLTreeSet signalColors = new IntAVLTreeSet();
+		double blockEnd = Double.NEGATIVE_INFINITY;
+		for (final PathData pathData : vehicleExtraData.immutablePath) {
+			if (isOn(pathData, rear, railProgress)) {
+				signalColors.addAll(pathData.getSignalColors());
+			} else if (pathData.getStartDistance() >= railProgress && !sharesColor(pathData, signalColors)) {
+				break;
+			}
+			if (pathData.getEndDistance() > rear && !pathData.getSignalColors().isEmpty()) {
+				blockEnd = pathData.getEndDistance();
+			}
+		}
+		return Math.max(railProgress, blockEnd + vehicleExtraData.getTotalVehicleLength());
+	}
+
+	private boolean isHeld(Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> held, PathData pathData, double from, double to) {
+		if (!isOn(pathData, from, to)) {
+			return false;
+		}
+		final VehiclePosition vehiclePosition = Data.tryGet(held, pathData.getOrderedPosition1(), pathData.getOrderedPosition2());
+		final DoubleDoubleImmutablePair bounds = getBlockedBounds(pathData, from, to);
+		return vehiclePosition != null && vehiclePosition.getClosestOverlap(bounds.leftDouble(), bounds.rightDouble(), false, id) >= 0;
+	}
+
+	private static boolean sharesColor(PathData pathData, IntAVLTreeSet signalColors) {
+		for (final int signalColor : pathData.getSignalColors()) {
+			if (signalColors.contains(signalColor)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isOn(PathData pathData, double from, double to) {
+		return Math.min(to, pathData.getEndDistance()) - Math.max(from, pathData.getStartDistance()) > 0.02;
+	}
+
 	public void simulate(long millisElapsed, @Nullable ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> vehiclePositions, @Nullable Long2LongAVLTreeMap vehicleTimesAlongRoute) {
 		final int currentIndex;
 		final BooleanBooleanImmutablePair containsDriverAndDoorOverride = vehicleExtraData.containsDriverAndDoorOverride();

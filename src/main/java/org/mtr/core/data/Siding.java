@@ -22,6 +22,7 @@ import org.mtr.legacy.data.DataFixer;
 
 import javax.annotation.Nullable;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.Random;
 import java.util.function.BiConsumer;
 import java.util.function.LongConsumer;
@@ -266,6 +267,24 @@ public final class Siding extends SidingSchema implements Utilities {
 
 	public void initVehiclePositions(Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> vehiclePositions) {
 		vehicles.forEach(vehicle -> vehicle.initVehiclePositions(vehiclePositions));
+	}
+
+	/**
+	 * Adds the vehicles to the track others stand on ({@code occupied}) and need to move on ({@code needed}).
+	 *
+	 * @param removeBlocked takes away every vehicle that would block one that is there already, or be blocked by it, for good
+	 */
+	public void holdTrack(Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> occupied, Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> needed, boolean removeBlocked) {
+		// No lambda here: ATR and add-ons reach the numbered ones after this method by name
+		final Iterator<Vehicle> iterator = vehicles.iterator();
+		while (iterator.hasNext()) {
+			final Vehicle vehicle = iterator.next();
+			if (removeBlocked && vehicle.isOnHeldTrack(occupied, needed)) {
+				iterator.remove();
+			} else {
+				vehicle.holdTrack(occupied, needed);
+			}
+		}
 	}
 
 	public void simulateTrain(long millisElapsed, @Nullable ObjectArrayList<Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>>> vehiclePositions) {

@@ -176,6 +176,29 @@ public class Simulator extends Data implements Utilities {
 		}
 		lastMillis = oldLastMillis;
 		setCurrentMillis(oldCurrentMillis);
+		keepDeployedTrainsApart(depotsToInstantDeploy);
+	}
+
+	/**
+	 * While {@link #instantDeployDepots} runs through the day, trains pass through each other. Two that end up on the same track, or one in
+	 * the only way out of the other, would block each other for good, so only the first stays there; the other waits in its siding for its next departure, as after a normal start.
+	 */
+	private void keepDeployedTrainsApart(ObjectArrayList<Depot> deployedDepots) {
+		// Forget the signal blocks held from before, then let every train that stays hold its own
+		Rail.tickSignalBlocks(this);
+		Rail.tickSignalBlocks(this);
+		final Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> occupied = new Object2ObjectAVLTreeMap<>();
+		final Object2ObjectAVLTreeMap<Position, Object2ObjectAVLTreeMap<Position, VehiclePosition>> needed = new Object2ObjectAVLTreeMap<>();
+		for (final Siding siding : sidings) {
+			if (!deployedDepots.contains(siding.area)) {
+				siding.holdTrack(occupied, needed, false);
+			}
+		}
+		for (final Depot depot : deployedDepots) {
+			for (final Siding siding : depot.savedRails) {
+				siding.holdTrack(occupied, needed, true);
+			}
+		}
 	}
 
 	public void instantDeployDepotsByName(Simulator simulator, String filter) {
